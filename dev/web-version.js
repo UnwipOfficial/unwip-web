@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.17";
-window.UNWIP_LATEST_NOTES = "- iPad and iPhone: swiping down on the left side (the Focus / Detail / Lore strip, or a list already at its end) no longer slides the whole screen and hides the top bars. If the screen has slid, it goes back.";
+window.UNWIP_VERSION = "0.48.18";
+window.UNWIP_LATEST_NOTES = "- iPhone and iPad: if the screen video doesn't start, the message now says to choose Share Entire Screen in Apple's sharing box (picking Safari on its own doesn't work).\n- iPhone: the red \"Not recording\" bar sits above the bottom buttons instead of over them, and fits on one line.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;
