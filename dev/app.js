@@ -2438,7 +2438,14 @@
     if (!html) return;
     S.programmatic = true;
     try { document.execCommand('insertHTML', false, html); } finally { S.programmatic = false; }
-    ensureParagraphs(); cleanEmptySpans(); markScenes(editor);
+    // Tidy-up after a paste only changes attributes, never moves or removes elements: the browser's undo for the paste
+    // remembers the elements it made, and unwrapping one of them (a span left with no style) meant Ctrl/Cmd+Z took
+    // out only the last pasted paragraph (beta, 1 Dec). A bare <span> left behind does nothing.
+    scrubLeakedStyles();
+    // the browser copies the paragraph's first-line indent onto the pasted words' span, where it does nothing
+    // (text-indent only works on a paragraph); take it off so it can't travel on
+    for (const sp of $$('span[style]', editor)) { sp.style.removeProperty('text-indent'); if (!(sp.getAttribute('style') || '').trim()) sp.removeAttribute('style'); }
+    ensureParagraphs(); markScenes(editor);
     scheduleSave(); updateCountsSoon();
   }
   editor.addEventListener('paste', async e => {
@@ -3900,10 +3907,10 @@
     if (!S.sprint && S.brk) {      // a break between rounds (or a break timer on its own)
       const left = Math.max(0, S.brk.end - Date.now()), time = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
       const plan = S.sprintPlan, nextUp = plan && S.brk.then ? ` · round ${plan.round} of ${plan.rounds} next` : '';
-      lbl.textContent = `Break ${time}${nextUp}`; b.classList.add('running'); bar.style.width = (100 - left / (S.brk.minutes * 60000) * 100) + '%';
-      b.title = 'On a break. Click to skip it or stop.';
+      lbl.textContent = S.brk.lead ? `Sprint in ${time}` : `Break ${time}${nextUp}`; b.classList.add('running'); bar.style.width = (100 - left / (S.brk.minutes * 60000) * 100) + '%';
+      b.title = S.brk.lead ? 'Your sprint starts when this reaches 0:00. Click to start now or cancel.' : 'On a break. Click to skip it or stop.';
       document.body.classList.remove('sprinting');
-      fl.innerHTML = `☕<span>Break</span><b>${time}</b>`; fl.classList.toggle('hidden', !document.body.classList.contains('writer'));
+      fl.innerHTML = S.brk.lead ? `${I.bolt}<span>Sprint in</span><b>${time}</b>` : `☕<span>Break</span><b>${time}</b>`; fl.classList.toggle('hidden', !document.body.classList.contains('writer'));
       return;
     }
     if (!S.sprint) {
@@ -3925,6 +3932,12 @@
     fl.classList.toggle('hidden', !document.body.classList.contains('writer'));
   }
   async function startSprintDialog() {
+    if (S.brk && S.brk.lead) {   // the countdown to a sprint that starts later
+      const v = await modal({ title: 'Sprint starts soon', body: '<p>Your sprint starts when the countdown ends.</p>',
+        buttons: [{ label: 'Cancel the sprint', value: 'stop', kind: 'ghost' }, { label: 'Keep waiting', value: null, kind: 'ghost' }, { label: 'Start now', value: 'skip', kind: 'primary' }] });
+      if (v === 'skip') endBreak(true); else if (v === 'stop') stopBreak();
+      return;
+    }
     if (S.brk) {
       const plan = S.sprintPlan && S.brk.then;
       const v = await modal({ title: 'On a break', body: `<p>${plan ? `Round ${S.sprintPlan.round} of ${S.sprintPlan.rounds} starts when the break ends.` : 'Your break timer is running.'}</p>`,
@@ -3947,10 +3960,12 @@
       </div>
       <div class="field" style="margin-top:12px"><label>Rounds</label><div class="chip-row" id="sp-rounds">${[1, 2, 3, 4, 6].map(n => `<button type="button" class="chip ${n === ((last && last.rounds) || 1) ? 'on' : ''}" data-n="${n}">${n === 1 ? 'Just one' : n + ' sprints'}</button>`).join('')}</div></div>
       <div class="field sp-brk-f" style="margin-top:10px"><label>Break between them</label><div class="chip-row" id="sp-brk">${[2, 5, 10, 15].map(m => `<button type="button" class="chip ${m === ((last && last.brk) || 5) ? 'on' : ''}" data-m="${m}">${m} min</button>`).join('')}</div><span class="hint">A chime (and a notification) when each break is over, then the next sprint starts.</span></div>
+      <div class="field" style="margin-top:12px"><label>Start</label><div class="chip-row" id="sp-lead">${LEADS.map(([v, t]) => `<button type="button" class="chip ${v === ((last && last.lead) || 0) ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div><span class="hint">Not quite ready? Pick a countdown and the sprint starts on its own, with a chime.</span></div>
       <label class="check" style="margin-top:12px"><input type="checkbox" id="sp-writer"> Switch to writer mode for the sprint</label>
       <p class="hint" style="margin-top:10px">Only need a rest? <button type="button" class="link-btn" id="sp-breakonly">Start a break timer instead</button></p>`;
     $$('#sp-len .chip', body).forEach(c => c.onclick = () => { $$('#sp-len .chip', body).forEach(x => x.classList.remove('on')); c.classList.add('on'); minutes = +c.dataset.m; $('#sp-custom', body).value = ''; });
-    let rounds = (last && last.rounds) || 1, brk = (last && last.brk) || 5;
+    let rounds = (last && last.rounds) || 1, brk = (last && last.brk) || 5, lead = LEADS.some(([v]) => v === (last && last.lead)) ? last.lead : 0;
+    $$('#sp-lead .chip', body).forEach(c => c.onclick = () => { $$('#sp-lead .chip', body).forEach(x => x.classList.toggle('on', x === c)); lead = +c.dataset.v; });
     const showBrk = () => $('.sp-brk-f', body).classList.toggle('hidden', rounds < 2);
     $$('#sp-rounds .chip', body).forEach(c => c.onclick = () => { $$('#sp-rounds .chip', body).forEach(x => x.classList.toggle('on', x === c)); rounds = +c.dataset.n; showBrk(); });
     $$('#sp-brk .chip', body).forEach(c => c.onclick = () => { $$('#sp-brk .chip', body).forEach(x => x.classList.toggle('on', x === c)); brk = +c.dataset.m; });
@@ -3964,9 +3979,17 @@
     const custom = +$('#sp-custom', body).value;
     if (custom > 0) minutes = Math.min(240, custom);
     const goal = Math.max(0, +$('#sp-goal', body).value || 0);
-    S.sprintPlan = { rounds, brk, round: 1, minutes, goal, recs: [] };
-    beginSprint(minutes, goal, { writer: $('#sp-writer', body).checked, message: rounds > 1 ? `Sprint 1 of ${rounds} started: ${minutes} minutes.` : null });
+    S.sprintPlan = { rounds, brk, round: 1, minutes, goal, lead, recs: [] };
+    const go = { writer: $('#sp-writer', body).checked, message: rounds > 1 ? `Sprint 1 of ${rounds} started: ${minutes} minutes.` : null };
+    if (!lead) { beginSprint(minutes, goal, go); return; }
+    // start later: the same countdown as a break between rounds, then the sprint begins
+    const plan = S.sprintPlan;
+    startBreak(lead, () => { if (S.slug && S.sprintPlan === plan) beginSprint(minutes, goal, go); else S.sprintPlan = null; }, true);
+    toast(`Your sprint starts in ${leadName(lead)}. The Sprint button counts down. Click it to start now or cancel.`, '', 6000);
   }
+  // how long to wait before a sprint starts (minutes)
+  const LEADS = [[0, 'Now'], [0.5, 'In 30 sec'], [1, 'In 1 min'], [2, 'In 2 min'], [3, 'In 3 min'], [5, 'In 5 min'], [10, 'In 10 min']];
+  const leadName = m => m < 1 ? `${Math.round(m * 60)} seconds` : `${m} minute${m === 1 ? '' : 's'}`;
   // ---- breaks: between rounds, or a timer on its own
   function sprintChime() {
     try {
@@ -3980,9 +4003,9 @@
     sprintChime();
     try { if ('Notification' in window && Notification.permission === 'granted' && !document.hasFocus()) new Notification(title, { body, silent: true }); } catch {}
   }
-  function startBreak(minutes, then) {
+  function startBreak(minutes, then, lead) {
     stopBreak(true);
-    S.brk = { end: Date.now() + minutes * 60000, minutes, then };
+    S.brk = { end: Date.now() + minutes * 60000, minutes, then, lead: !!lead };
     S.brk.timer = setInterval(() => { if (!S.brk) return; renderSprint(); if (Date.now() >= S.brk.end) endBreak(false); }, 500);
     renderSprint();
   }
@@ -3990,7 +4013,8 @@
   function endBreak(skipped) {
     const b = S.brk; if (!b) return;
     clearInterval(b.timer); S.brk = null; renderSprint();
-    if (b.then) { if (!skipped) notify('Break’s over', 'Your next sprint is starting.'); b.then(); }
+    if (b.lead) { if (!skipped) notify('Sprint time', 'Your sprint is starting.'); b.then(); }
+    else if (b.then) { if (!skipped) notify('Break’s over', 'Your next sprint is starting.'); b.then(); }
     else { notify('Break’s over', 'Time to get back to it.'); quoteToast('Break’s over. Back to it when you’re ready.'); }
   }
   async function breakTimerDialog() {
@@ -4024,7 +4048,7 @@
     const docNode = S.docId && findNode(S.docId);
     const rec = { date: new Date().toISOString(), minutes: Math.round(mins * 10) / 10, words, wpm, goal: sp.goal, doc: docNode ? docNode.node.title : '' };
     const plan = S.sprintPlan;
-    if (plan) { rec.rounds = plan.rounds; if (plan.rounds > 1) { rec.brk = plan.brk; rec.round = plan.round; } plan.recs.push(rec); }
+    if (plan) { rec.rounds = plan.rounds; if (plan.lead) rec.lead = plan.lead; if (plan.rounds > 1) { rec.brk = plan.brk; rec.round = plan.round; } plan.recs.push(rec); }
     const prevBest = S.project.stats.sprints.reduce((a, x) => Math.max(a, x.wpm || 0), 0);
     S.project.stats.sprints.push(rec);
     scheduleMeta();
@@ -4045,7 +4069,7 @@
   }
   function showPendingSprint() { const d = S.sprintDone; if (!d) return; S.sprintDone = null; renderSprint(); showSprintResult(d.rec, d.plan, false, d.prevBest); }
   $('#sprint-float').addEventListener('mousedown', e => e.preventDefault());   // tapping the pill keeps the cursor where it is
-  $('#sprint-float').addEventListener('click', () => { if (S.sprintDone) showPendingSprint(); });
+  $('#sprint-float').addEventListener('click', () => { if (S.sprintDone) showPendingSprint(); else if (S.brk && S.brk.lead) startSprintDialog(); });
   // the result, and "how did it go?" (saved with the sprint, and shown in All sprints)
   const SPRINT_WORK = ['Planning', 'Outlining', 'Drafting from an outline', 'Discovery writing', 'Revising', 'Editing'];
   const SPRINT_FEEL = ['Feeling good', 'In the zone', 'Tired', 'Distracted', 'Sad', 'Burnt out'];

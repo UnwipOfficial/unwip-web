@@ -50,10 +50,49 @@ window.UnwipNotes = (function () {
     const after = document.createRange(); after.setStartAfter(last); after.collapse(true);
     sel.removeAllRanges(); sel.addRange(after);
     changed();
+    made = id;   // Ctrl/Cmd+Z right after takes the comment off again
+    // writer mode (focus): no panel, just the highlight; the note can be written after (beta, 1 Dec)
+    if (document.body.classList.contains('writer')) { render(); U.toast('Comment added. Write its note in Comments once you leave writer mode.', '', 5000); return; }
     open(true);
     render();
     focusCard(`[data-cid="${id}"] textarea`);
   }
+  // ---- typing right after a comment stays outside it (beta, 1 Dec: everything typed after it joined the comment,
+  // so the highlight grew forever). The browser puts text typed at the end of an inline span inside the span, so the
+  // first letter typed there goes in with insertHTML, which places it after the span and keeps it on the undo list.
+  // From the next letter on, the cursor is in plain text again.
+  let made = null;
+  function cmtEndingAt(r) {
+    if (!r || !r.collapsed) return null;
+    const n = r.startContainer, o = r.startOffset;
+    const el = (n.nodeType === 3 ? n.parentElement : n);
+    const c = el && el.closest && el.closest('span.cmt');
+    if (c && editor.contains(c)) {   // inside a comment: only at its very end
+      const rest = document.createRange(); rest.setStart(n, o); rest.setEnd(c, c.childNodes.length);
+      return rest.toString() ? null : c;
+    }
+    let prev = n.nodeType === 3 ? (o === 0 ? n.previousSibling : null) : n.childNodes[o - 1];
+    if (n.nodeType === 3 && o === 0 && !prev) return null;
+    while (prev && prev.nodeType === 3 && !prev.data) prev = prev.previousSibling;
+    return prev && prev.nodeType === 1 && prev.matches('span.cmt') ? prev : null;
+  }
+  editor.addEventListener('beforeinput', e => {
+    if (e.defaultPrevented) return;
+    if (e.inputType === 'historyUndo' && made) {   // undo a comment just made: take its highlight off
+      const id = made; made = null;
+      if (!$$(`span.cmt[data-cid="${id}"]`, editor).length) return;
+      e.preventDefault(); resolve(id); U.toast('Comment taken off.');
+      return;
+    }
+    if (e.inputType !== 'insertText' || !e.data || S.programmatic) return;
+    const sel = getSelection(); if (!sel.rangeCount) return;
+    const c = cmtEndingAt(sel.getRangeAt(0)); if (!c) return;
+    e.preventDefault();
+    const r = document.createRange(); r.setStartAfter(c); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+    const t = e.data.replace(/ /g, '\u00a0');   // a lone space would be dropped
+    document.execCommand('insertHTML', false, `<span>${esc(t)}</span>`);
+  });
+  editor.addEventListener('input', e => { if (e.inputType !== 'historyUndo') made = null; });
   function comments() {
     const map = new Map();
     for (const s of $$('span.cmt[data-cid]', editor)) {
