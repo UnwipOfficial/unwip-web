@@ -90,17 +90,21 @@
     return t;
   }
 
+  // label/action, or a list of [label, action] for several buttons
   function toastAction(msg, label, action, ms = 12000) {
     const t = document.createElement('div');
     t.className = 'toast with-action';
     t.innerHTML = `<span>${msg}</span>`;
-    const b = document.createElement('button');
-    b.className = 'toast-btn'; b.textContent = label;
     const close = () => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 300); };
-    b.onclick = () => { close(); action(); };
+    const btns = (Array.isArray(label) ? label : [[label, action]]).map(([l, a]) => {
+      const b = document.createElement('button');
+      b.className = 'toast-btn'; b.textContent = l;
+      b.onclick = () => { close(); a(); };
+      return b;
+    });
     const x = document.createElement('button');
     x.className = 'toast-x'; x.textContent = '✕'; x.title = 'Dismiss'; x.onclick = close;
-    t.append(b, x);
+    t.append(...btns, x);
     $('#toasts').appendChild(t);
     setTimeout(close, ms);
   }
@@ -2468,24 +2472,44 @@
     // and colours, so the words take the book's style and keep their italics, bold and underline, and the paragraphs
     // and empty lines come out the same as a normal paste (beta, 3 Nov: it took the plain text only, so a paragraph
     // that went through Google Docs lost its italics, bold and spacing)
-    let clean = !html
+    // a book set to "Always the book's font" pastes that way every time (owner, 4 Dec)
+    const matchAlways = !plain && !!html && st.pasteFont === 'book';
+    const make = asBook => !html
       ? Clip.textToHTML(text)
-      : Clip.cleanPaste(html, { docFont: st.font, docSize: st.size, dropFonts: false, ...(plain ? { plainRuns: true, dropColors: true } : {}) });
+      : Clip.cleanPaste(html, { docFont: st.font, docSize: st.size, dropFonts: false, ...(asBook ? { plainRuns: true, dropColors: true } : {}) });
     // empty lines used as spacing come out (Manuscript style does the spacing), unless this book keeps them
-    let offer = null;
-    if (/<\/p>[\s\S]*<p/i.test(clean) && st.blankLines !== 'keep') {
-      const r = Clip.dropBlankLines(clean);
-      if ((r.removed || r.scenes) && !st.blankLines) offer = { kept: clean, r };
-      clean = r.html;
-    }
+    const tidy = h => /<\/p>[\s\S]*<p/i.test(h) && st.blankLines !== 'keep' ? Clip.dropBlankLines(h) : { html: h, removed: 0, scenes: 0 };
+    const raw = make(plain || matchAlways);
+    const r = tidy(raw);
+    let clean = r.html;
+    const offerBlank = (r.removed || r.scenes) && !st.blankLines ? { kept: raw, r } : null;
+    // pasted with its own font, size or colour (Google Docs, Word, a web page): offer the book's, the same as Paste
+    // matching manuscript style on a PC, which an iPhone or iPad has no way to reach (owner, 4 Dec). Only when it
+    // would look different; italics, bold, underline, paragraphs and empty lines come out the same either way.
+    const asBook = !plain && !matchAlways && html ? tidy(make(true)).html : null;
+    const offerFont = asBook != null && asBook !== clean ? asBook : null;
     insertCleanHTML(clean);
-    if (offer) {
-      const { removed, scenes } = offer.r;
-      toastAction(`Took out ${removed} empty line${removed === 1 ? '' : 's'}${scenes ? `, and made ${scenes} scene break${scenes === 1 ? '' : 's'} where several were in a row` : ''}. Unwip spaces paragraphs itself.`, 'Keep them as they were', () => {
-        document.execCommand('undo'); insertCleanHTML(offer.kept);
-        S.project.style.blankLines = 'keep'; scheduleMeta();
-        toast('Kept. Empty lines you paste into this book will stay from now on (change it in Manuscript style).', '', 7000);
-      }, 15000);
+    const after = editor.innerHTML;
+    // the paste is undone and redone only if nothing has changed since; otherwise say so rather than undo your typing
+    const redo = h => {
+      if (editor.innerHTML !== after) { toast('You’ve typed since pasting, so it was left as it is. Paste again to choose.', 'warn', 6000); return false; }
+      document.execCommand('undo'); insertCleanHTML(h); return true;
+    };
+    const btns = [];
+    if (offerFont) {
+      btns.push(['Use the book’s font', () => redo(offerFont)]);
+      btns.push(['Always', () => { if (redo(offerFont)) { S.project.style.pasteFont = 'book'; scheduleMeta(); toast('Text you paste into this book takes its font from now on (change it in Manuscript style).', '', 7000); } }]);
+    }
+    if (offerBlank) btns.push(['Keep empty lines', () => {
+      if (!redo(offerBlank.kept)) return;
+      S.project.style.blankLines = 'keep'; scheduleMeta();
+      toast('Kept. Empty lines you paste into this book will stay from now on (change it in Manuscript style).', '', 7000);
+    }]);
+    if (btns.length) {
+      const bits = [];
+      if (offerFont) bits.push('This came with its own font.');
+      if (offerBlank) { const { removed, scenes } = offerBlank.r; bits.push(`Took out ${removed} empty line${removed === 1 ? '' : 's'}${scenes ? `, and made ${scenes} scene break${scenes === 1 ? '' : 's'} where several were in a row` : ''}. Unwip spaces paragraphs itself.`); }
+      toastAction(bits.join(' '), btns, null, 15000);
     }
     offerTitleFromPaste(text || '');
   }
@@ -3299,6 +3323,7 @@
         <div class="field"><label>First-line indent (inches)</label><input type="number" id="s-indent" min="0" max="2" step="0.05" value="${st.indent}"></div>
         <div class="field"><label>Space after paragraphs (pt)</label><input type="number" id="s-pspace" min="0" max="36" step="1" value="${st.paraSpacing}"></div>
         <div class="field"><label>Page width on screen</label><select id="s-width">${opt([[640, 'Narrow'], [760, 'Medium'], [900, 'Wide']], st.pageWidth)}</select></div>
+        <div class="field full"><label>Text you paste</label><select id="s-pastefont">${opt([['ask', 'Keep its own font (a bar offers the book’s)'], ['book', 'Always take the book’s font']], st.pasteFont === 'book' ? 'book' : 'ask')}</select></div>
         <div class="field full"><label>Empty lines in text you paste or import</label><select id="s-blank">${opt([['keep', 'Keep them where they are'], ['tidy', 'Take them out (two or more in a row become a scene break)']], st.blankLines === 'keep' ? 'keep' : 'tidy')}</select></div>
         <label class="check"><input type="checkbox" id="s-justify" ${st.justify ? 'checked' : ''}> Justify text</label>
         <label class="check"><input type="checkbox" id="s-nofirst" ${st.noIndentFirst ? 'checked' : ''}> No indent after headings and scene breaks</label>
@@ -3315,7 +3340,7 @@
       </div>`;
     const read = () => {
       const v = id => $('#' + id, body).value, c = id => $('#' + id, body).checked;
-      st.font = v('s-font'); st.size = +v('s-size') || 12; st.lineHeight = +v('s-lh'); st.indent = +v('s-indent'); st.paraSpacing = +v('s-pspace'); st.blankLines = v('s-blank');
+      st.font = v('s-font'); st.size = +v('s-size') || 12; st.lineHeight = +v('s-lh'); st.indent = +v('s-indent'); st.paraSpacing = +v('s-pspace'); st.blankLines = v('s-blank'); st.pasteFont = v('s-pastefont') === 'book' ? 'book' : '';
       st.pageWidth = +v('s-width'); st.justify = c('s-justify'); st.noIndentFirst = c('s-nofirst'); st.chapterTitles = v('s-titles'); st.titlesAsHeadings = st.chapterTitles !== 'none';
       for (const h of ['h1', 'h2']) {
         Object.assign(st.headings[h], { font: v(`s-${h}-font`), size: +v(`s-${h}-size`) || st.headings[h].size, align: v(`s-${h}-align`), bold: c(`s-${h}-bold`), italic: c(`s-${h}-italic`) });
@@ -4568,6 +4593,7 @@
       $('#sn-take', body).onclick = async () => { await takeSnapshot($('#sn-label', body).value.trim()); render(); };
       $('#sn-label', body).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#sn-take', body).click(); } };
       $$('.snap-item', body).forEach(b => b.onclick = () => { $$('.snap-item', body).forEach(x => x.classList.remove('on')); b.classList.add('on'); show(+b.dataset.ts, curWords); });
+      body.classList.remove('picked');   // a phone shows the list, then one version at a time (owner, 4 Dec)
       if (selectedTs) show(selectedTs, curWords);
     }
     async function show(ts, curWords) {
@@ -4577,10 +4603,12 @@
       const s = list.find(x => x.ts === ts);
       const words = countWords(htmlText(html));
       $('#sn-main', body).innerHTML = `
-        <div class="snap-head"><div><b>${esc(s.label || 'Snapshot')}</b><span>${fmt(words)} words then → ${fmt(curWords)} now · <ins>+${fmt(d.added)}</ins> <del>−${fmt(d.removed)}</del> · ${d.changed} paragraph${d.changed === 1 ? '' : 's'} edited</span></div>
+        <div class="snap-head"><div class="snap-title"><button type="button" class="snap-back">‹ Snapshots</button><b>${esc(s.label || 'Snapshot')}</b><span>${fmt(words)} words then → ${fmt(curWords)} now · <ins>+${fmt(d.added)}</ins> <del>−${fmt(d.removed)}</del> · ${d.changed} paragraph${d.changed === 1 ? '' : 's'} edited</span></div>
           <div class="snap-acts"><button class="rc-btn" id="sn-rename">Rename</button><button class="rc-btn" id="sn-del">Delete</button><button class="rc-btn primary" id="sn-restore">Restore this version</button></div></div>
         <div class="snap-legend"><del>Removed since then</del> <ins>Added since then</ins></div>
         <div class="snap-diff">${d.html || '<p class="srch-empty">No differences.</p>'}</div>`;
+      body.classList.add('picked');
+      $('.snap-back', body).onclick = () => { body.classList.remove('picked'); $$('.snap-item', body).forEach(x => x.classList.remove('on')); };
       $('#sn-restore', body).onclick = async () => {
         if (!(await confirmBox('Restore this version?', 'Your current text will be saved as a snapshot first, so nothing is lost.', 'Restore'))) return;
         await api.snapSave(S.slug, id, editor.innerHTML, 'Before restoring an older version', true);

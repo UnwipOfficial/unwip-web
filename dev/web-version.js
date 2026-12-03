@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.23";
-window.UNWIP_LATEST_NOTES = "- iPad with a keyboard: the bottom bar (words, Record, Dictate) sits just above iPadOS's floating bar, without the empty band between them.\n- Typing near the bottom of the page: the page keeps two lines of room under the line you're typing, on PC, Mac, iPad and iPhone. Typewriter mode is unchanged.";
+window.UNWIP_VERSION = "0.48.24";
+window.UNWIP_LATEST_NOTES = "- Pasting: after a paste that brought its own font (Google Docs, Word, a web page), a bar offers \"Use the book's font\", keeping italics, bold, paragraphs and spacing as they came in. \"Always\" does it every time in that book, and Manuscript style can change that back. It works the same on iPhone, iPad, PC and Mac.\n- iPhone: Snapshots shows the list, then the version you picked across the whole screen, with \"\u2039 Snapshots\" to go back and its buttons at the bottom.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

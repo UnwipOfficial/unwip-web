@@ -268,9 +268,10 @@ body.writer .side-x, body.writer #rp-close { display: none !important; }
 /* toasts with a button */
 .toast.with-action { display: flex; align-items: center; gap: 12px; }
 .toast-btn { border: 0; border-radius: 6px; padding: 5px 10px; background: var(--accent); color: var(--accent-text); cursor: pointer; font-weight: 600; white-space: nowrap; }
+.toast-btn + .toast-btn { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; font-weight: 500; }
 .toast-x { border: 0; background: transparent; color: inherit; opacity: .6; cursor: pointer; padding: 2px 4px; }
 .toast-x:hover { opacity: 1; }
-@media (max-width: 560px) { .toasts { width: calc(100vw - 24px); } .toast { max-width: 100%; } .toast.with-action { flex-wrap: wrap; row-gap: 8px; } .toast.with-action > span { flex: 1 1 100%; } .toast.with-action .toast-btn { margin-left: auto; } }
+@media (max-width: 560px) { .toasts { width: calc(100vw - 24px); } .toast { max-width: 100%; } .toast.with-action { flex-wrap: wrap; row-gap: 8px; } .toast.with-action > span { flex: 1 1 100%; } .toast.with-action .toast-btn:first-of-type { margin-left: auto; } }
 
 /* "Move to" destination list */
 .dest-list { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: var(--bg); }
@@ -651,6 +652,20 @@ body.in-outline .toolbar { visibility: hidden; }
 .snap-legend { padding: 6px 12px; font-size: 12px; display: flex; gap: 14px; }
 .snap-diff { flex: 1; overflow: auto; padding: 4px 18px 18px; font: 14px/1.6 Georgia, serif; }
 .snap-diff p { margin: 0 0 6px; }
+.snap-back { display: none; }
+/* a phone: the list, then one version at a time with a way back; its buttons along the bottom (owner, 4 Dec) */
+@media (max-width: 720px) {
+  .snaps { flex-direction: column; }
+  .snap-side { width: auto; }
+  .snaps:not(.picked) .snap-main { display: none; }
+  .snaps.picked .snap-side { display: none; }
+  .snap-head { display: contents; }
+  .snap-title { order: 1; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--paper); }
+  .snap-back { display: inline-block; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; padding: 0 0 6px; cursor: pointer; }
+  .snap-legend { order: 2; } .snap-diff { order: 3; }
+  .snap-acts { order: 4; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--paper); }
+  .snap-acts .rc-btn { padding: 9px 12px; } .snap-acts .rc-btn.primary { flex: 1; }
+}
 .snap-diff p.same { color: var(--muted); }
 .snap-diff del, .snap-legend del, .snap-head del { color: #c0392b; background: rgba(192, 57, 43, .10); text-decoration: line-through; }
 .snap-diff ins, .snap-legend ins, .snap-head ins { color: #2e8b57; background: rgba(46, 139, 87, .12); text-decoration: none; }
