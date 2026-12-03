@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.19";
-window.UNWIP_LATEST_NOTES = "- Comments: what you type right after a comment no longer becomes part of it, and Ctrl/Cmd+Z straight after making a comment takes it off again.\n- Writer mode: making a comment just highlights the words. The Comments panel stays closed, and you can write the note once you're out of writer mode.\n- Sprints can start later: pick \"In 30 sec\" up to \"In 10 min\" in the sprint box. The Sprint button counts down, then the sprint starts with a chime. Click it to start now or cancel.\n- Pasting: tidied how pasted text is cleaned up, so undo is less likely to take out only part of a paste.";
+window.UNWIP_VERSION = "0.48.20";
+window.UNWIP_LATEST_NOTES = "- Comment tags: start a comment with a # word, e.g. #fix or #funny. Each tag gets its own colour, and the Comments tab can show one tag at a time, in this chapter or the whole book. Click a tag's dot to change its colour. Settings \u203a Comment tags lists them all, with Rename and Delete.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

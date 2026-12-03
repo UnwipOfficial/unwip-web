@@ -1,0 +1,152 @@
+// Unwip - comment tags (beta, 3 Dec). A comment that starts with a hashtag word ("#fix better name") is tagged "fix".
+// The tag lives in the comment's own text (data-note), so it travels with the book, through Dropbox and into exports
+// as plain comment text; nothing else in the chapter changes. Each tag has a colour, kept in Settings (cmtTags), so
+// the same tag looks the same in every book. The highlight colours come from CSS rules matched on data-note, so
+// colouring never touches the chapter itself.
+window.UnwipCmtTags = (function () {
+  'use strict';
+  const U = window.__unwip;
+  const { $, $$, esc, S, api } = U;
+  const PALETTE = ['#d9822b', '#3f8f5a', '#4a6fb5', '#9a5bb5', '#c94f4f', '#3a9aa8', '#c9578f', '#a07a2c', '#6b7a8f'];
+  const UNKNOWN = '#8a857c';
+  const WORD = /^#([\p{L}\p{N}_-]{1,40})(\s+|$)/u;
+
+  // "#fix better name" -> { tag: 'fix', rest: 'better name' }
+  function parse(note) {
+    const m = (note || '').match(WORD);
+    return m ? { tag: m[1].toLowerCase(), rest: note.slice(m[0].length) } : { tag: '', rest: note || '' };
+  }
+  const join = (tag, rest) => tag ? '#' + tag + (rest ? ' ' + rest : '') : rest;
+  const all = () => (S.settings && S.settings.cmtTags) || {};
+  const colour = tag => all()[tag] || UNKNOWN;
+
+  async function setAll(t) { S.settings = await api.setSettings({ cmtTags: t }); paint(); U.emit('cmttags'); }
+  // a tag seen for the first time gets the next colour nobody uses yet
+  function ensure(tag) {
+    if (!tag || all()[tag]) return;
+    const t = { ...all() }, used = new Set(Object.values(t));
+    t[tag] = PALETTE.find(c => !used.has(c)) || PALETTE[Object.keys(t).length % PALETTE.length];
+    S.settings = { ...(S.settings || {}), cmtTags: t }; paint();   // straight away, so the highlight is right as you type
+    setAll(t);
+  }
+  const setColour = (tag, c) => setAll({ ...all(), [tag]: c });
+
+  // the highlight in the chapter: one rule per tag, matched on the comment text (tags are letters, digits, _ and -)
+  const style = document.createElement('style'); style.id = 'cmt-tag-css'; document.head.appendChild(style);
+  function paint() {
+    style.textContent = Object.entries(all()).filter(([k]) => /^[\p{L}\p{N}_-]+$/u.test(k)).map(([k, c]) =>
+      `.editor span.cmt[data-note^="#${k} " i], .editor span.cmt[data-note="#${k}" i] { background: color-mix(in srgb, ${c} 24%, transparent); border-bottom-color: ${c}; }`).join('\n');
+  }
+  paint();
+
+  const dotHTML = tag => `<i class="ct-dot" style="--tc:${tag ? colour(tag) : '#e0b33a'}"></i>`;
+  const chipHTML = tag => `<span class="ct-chip" style="--tc:${colour(tag)}">${dotHTML(tag)}${esc(tag)}</span>`;
+
+  // the colour swatches (the same row as every other colour choice), under an element; onPick(colour)
+  function picker(anchor, tag, onDone) {
+    $$('.ct-pick').forEach(p => p.remove());
+    const box = document.createElement('div'); box.className = 'ct-pick th-accents';
+    const cur = colour(tag);
+    box.innerHTML = PALETTE.map(a => `<button type="button" class="th-acc ${cur === a ? 'on' : ''}" data-a="${a}" style="--a:${a}" title="${a}"></button>`).join('') +
+      `<label class="th-custom" title="Pick any colour"><input type="color" value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : '#4a6fb5'}"> Custom</label>`;
+    anchor.after(box);
+    const done = c => { setColour(tag, c); box.remove(); onDone && onDone(); };
+    $$('.th-acc', box).forEach(b => b.onclick = () => done(b.dataset.a));
+    $('input', box).onchange = e => done(e.target.value);
+    return box;
+  }
+
+  // ---- every comment in the open book, chapter by chapter (the open chapter from the page itself)
+  function docsInOrder() {
+    const out = [];
+    if (!S.project) return out;
+    U.walkTree(S.project.binder, n => { if (n.type === 'doc' && !n.map && U.rootOf(n.id).kind !== 'trash') out.push(n); });
+    return out;
+  }
+  function commentsIn(root) {
+    const map = new Map();
+    for (const s of root.querySelectorAll('span.cmt[data-cid]')) {
+      const id = s.dataset.cid;
+      if (!map.has(id)) map.set(id, { id, note: s.dataset.note || '', text: '' });
+      map.get(id).text += ' ' + s.textContent;
+    }
+    return [...map.values()].map(c => ({ ...c, text: c.text.replace(/\s+/g, ' ').trim(), ...parse(c.note) }));
+  }
+  async function loadHTML(id) {
+    if (id === S.docId) return U.editor.innerHTML;
+    const kept = S.unsaved && S.unsaved[`${S.slug}:${id}`];
+    if (kept != null) return kept;
+    try { return (await api.loadDoc(S.slug, id)) || ''; } catch { return ''; }
+  }
+  async function gather() {
+    const out = [];
+    for (const d of docsInOrder()) {
+      let cs;
+      if (d.id === S.docId) cs = commentsIn(U.editor);
+      else {
+        const html = await loadHTML(d.id);
+        if (!html || html.indexOf('cmt') < 0) continue;
+        const t = document.createElement('template'); t.innerHTML = html; cs = commentsIn(t.content);
+      }
+      if (cs.length) out.push({ doc: d, comments: cs });
+    }
+    return out;
+  }
+
+  // ---- rename or take a tag off every comment in the open book (only data-note changes)
+  async function retag(from, to) {
+    if (!S.project) return 0;
+    await U.flushSave();
+    let n = 0;
+    const fix = root => { let k = 0; for (const s of root.querySelectorAll('span.cmt[data-note]')) { const p = parse(s.dataset.note); if (p.tag === from) { s.dataset.note = join(to, p.rest); k++; } } return k; };
+    for (const d of docsInOrder()) {
+      if (d.id === S.docId) { const k = fix(U.editor); if (k) { n += k; U.scheduleSave(); } continue; }
+      if (d.id === S.splitId) continue;   // open beside it: left as it is rather than fight the split view's own save
+      const html = await loadHTML(d.id);
+      if (!html || html.indexOf('#') < 0) continue;
+      const t = document.createElement('template'); t.innerHTML = html;
+      const k = fix(t.content);
+      if (k) { n += k; await api.saveDoc(S.slug, d.id, t.innerHTML); }
+    }
+    return n;
+  }
+
+  // ---- Settings › Appearance › Comment tags…
+  async function openSettings() {
+    const counts = {};
+    if (S.project) for (const g of await gather()) for (const c of g.comments) if (c.tag) counts[c.tag] = (counts[c.tag] || 0) + 1;
+    for (const k of Object.keys(counts)) if (!all()[k]) ensure(k);
+    const body = document.createElement('div');
+    const draw = () => {
+      const tags = Object.keys(all()).sort((a, b) => (counts[b] || 0) - (counts[a] || 0) || a.localeCompare(b));
+      body.innerHTML = `<p class="hint" style="margin-top:0">Choose a word for #, e.g. #fix or #funny, at the start of a comment.</p>` +
+        (tags.length ? tags.map(t => `<div class="ct-row" data-t="${esc(t)}"><button type="button" class="ct-dotbtn" title="Colour" style="--tc:${colour(t)}"></button><b>${esc(t)}</b><span class="ct-n">${S.project ? `${counts[t] || 0} in this book` : ''}</span><button type="button" class="btn small ghost" data-act="ren">Rename</button><button type="button" class="btn small ghost" data-act="del">Delete</button></div>`).join('')
+          : '<p class="np-empty">No tags yet.</p>');
+      $$('.ct-row', body).forEach(row => {
+        const t = row.dataset.t;
+        $('.ct-dotbtn', row).onclick = () => picker(row, t, draw);
+        $('[data-act=ren]', row).onclick = async () => {
+          const v = await U.promptText('Rename tag', `New word for #${t}`, t);
+          const nt = v && parse('#' + v.trim().replace(/^#/, '')).tag;
+          if (!nt || nt === t) return;
+          const k = await retag(t, nt);
+          const a = { ...all() }; a[nt] = a[nt] || a[t]; delete a[t]; await setAll(a);
+          counts[nt] = (counts[nt] || 0) + (counts[t] || 0); delete counts[t];
+          U.toast(k ? `Renamed on ${k} comment${k === 1 ? '' : 's'} in this book.` : 'Renamed.');
+          draw(); U.emit('cmttags');
+        };
+        $('[data-act=del]', row).onclick = async () => {
+          if (counts[t] && !(await U.confirmBox(`Delete #${t}?`, `The ${counts[t]} comment${counts[t] === 1 ? '' : 's'} with it in this book stay, without the tag.`, 'Delete'))) return;
+          const k = await retag(t, '');
+          const a = { ...all() }; delete a[t]; await setAll(a); delete counts[t];
+          U.toast(k ? `Took #${t} off ${k} comment${k === 1 ? '' : 's'}.` : 'Deleted.');
+          draw(); U.emit('cmttags');
+        };
+      });
+    };
+    draw();
+    await U.modal({ title: 'Comment tags', body, buttons: [{ label: 'Done', value: true, kind: 'primary' }] });
+  }
+
+  return { parse, join, colour, ensure, setColour, all, chipHTML, dotHTML, picker, gather, retag, openSettings, PALETTE };
+})();

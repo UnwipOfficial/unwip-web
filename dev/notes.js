@@ -10,6 +10,9 @@ window.UnwipNotes = (function () {
   const list = $('#np-list');
   const hasHL = typeof Highlight !== 'undefined' && CSS.highlights;
   let isOpen = false;
+  const T = () => window.UnwipCmtTags;
+  // tags (beta, 3 Dec): which comments show, and from where
+  let scope = 'chapter', filt = null, book = null, bookFor = null;   // filt: null all, '' no tag, else a tag
 
   const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const inEditor = () => { const s = getSelection(); return s.rangeCount && editor.contains(s.anchorNode) && S.docId; };
@@ -53,6 +56,7 @@ window.UnwipNotes = (function () {
     made = id;   // Ctrl/Cmd+Z right after takes the comment off again
     // writer mode (focus): no panel, just the highlight; the note can be written after (beta, 1 Dec)
     if (document.body.classList.contains('writer')) { render(); U.toast('Comment added. Write its note in Comments once you leave writer mode.', '', 5000); return; }
+    if (scope === 'book') { scope = 'chapter'; filt = null; }
     open(true);
     render();
     focusCard(`[data-cid="${id}"] textarea`);
@@ -149,13 +153,17 @@ window.UnwipNotes = (function () {
   function render() {
     updateBadge();
     if (!isOpen) return;
-    const cs = comments(), fs = footnotes();
+    if (scope === 'book') return renderBook();
+    const cs = comments().map(c => ({ ...c, ...(T() ? T().parse(c.note) : { tag: '', rest: c.note }) })), fs = footnotes();
+    const shown = cs.filter(c => filt === null || c.tag === filt);
     const focusSel = document.activeElement && document.activeElement.closest('.np-card') ? `[data-${document.activeElement.closest('.np-card').dataset.cid ? 'cid' : 'fid'}="${document.activeElement.closest('.np-card').dataset.cid || document.activeElement.closest('.np-card').dataset.fid}"] textarea` : null;
-    list.innerHTML = `
+    list.innerHTML = scopeHTML() + `
       <div class="np-sec"><span>Comments</span><b>${cs.length}</b><button class="btn small ghost" id="np-add-c" title="Comment on the selected words (Ctrl+Alt+M)">+ Comment</button></div>
-      ${cs.length ? cs.map(c => `<div class="np-card" data-cid="${c.id}">
+      ${tagRowHTML(cs)}
+      ${cs.length ? shown.map(c => `<div class="np-card" data-cid="${c.id}" data-tag="${esc(c.tag)}" style="--tc:${c.tag ? T().colour(c.tag) : '#e0b33a'}">
           <div class="np-quote">“${esc(quoteOf(c))}”</div>
-          <textarea rows="2" placeholder="Write your comment…">${esc(c.note)}</textarea>
+          <div class="np-tagline">${c.tag ? T().chipHTML(c.tag) : ''}</div>
+          <textarea rows="2" placeholder="Write your comment… e.g. #fix better name">${esc(c.rest)}</textarea>
           <div class="np-foot"><span>${c.by ? `<b>${esc(c.by)}</b> · ` : ''}${esc(fmtDate(c.at))}</span><button class="btn small ghost np-resolve" title="Remove the comment and keep the words">Resolve</button></div>
         </div>`).join('') : '<p class="np-empty">Select some words and press <b>Ctrl+Alt+M</b> (or right-click → Add comment). Comments are notes to yourself and never appear in exports.</p>'}
       <div class="np-sec"><span>Footnotes</span><b>${fs.length}</b><button class="btn small ghost" id="np-add-f" title="Insert a footnote where the cursor is (Ctrl+Alt+F)">+ Footnote</button></div>
@@ -167,7 +175,27 @@ window.UnwipNotes = (function () {
     $$('textarea', list).forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }; requestAnimationFrame(fit); t.addEventListener('input', fit); });
     $$('.np-card[data-cid]', list).forEach(card => {
       const id = card.dataset.cid;
-      $('textarea', card).addEventListener('input', e => setNote(id, e.target.value));
+      const ta = $('textarea', card);
+      // "#word" then space turns into the tag; Backspace straight after the tag turns it back into text
+      ta.addEventListener('input', e => {
+        let tag = card.dataset.tag || '';
+        if (!tag && T() && (e.inputType === 'insertText' && e.data === ' ' || e.inputType === 'insertFromPaste')) {
+          const p = T().parse(ta.value);
+          if (p.tag && (e.inputType === 'insertFromPaste' || ta.selectionStart === ta.value.length - p.rest.length)) {
+            tag = p.tag; T().ensure(tag); ta.value = p.rest; ta.setSelectionRange(0, 0);
+            card.dataset.tag = tag; card.style.setProperty('--tc', T().colour(tag)); $('.np-tagline', card).innerHTML = T().chipHTML(tag);
+          }
+        }
+        setNote(id, T() ? T().join(tag, ta.value) : ta.value);
+      });
+      ta.addEventListener('keydown', e => {
+        const tag = card.dataset.tag;
+        if (e.key !== 'Backspace' || !tag || ta.selectionStart !== 0 || ta.selectionEnd !== 0) return;
+        e.preventDefault();
+        const rest = ta.value; ta.value = '#' + tag + (rest ? ' ' + rest : ''); ta.setSelectionRange(tag.length + 1, tag.length + 1);
+        card.dataset.tag = ''; card.style.setProperty('--tc', '#e0b33a'); $('.np-tagline', card).innerHTML = '';
+        setNote(id, ta.value);
+      });
       $('.np-resolve', card).onclick = () => resolve(id);
       card.addEventListener('mousedown', e => { if (!e.target.closest('button')) { activate(id); reveal(`span.cmt[data-cid="${id}"]`); } });
     });
@@ -177,12 +205,74 @@ window.UnwipNotes = (function () {
       $('.np-del', card).onclick = () => { const s = editor.querySelector(`sup[data-fid="${id}"]`); if (s) s.remove(); changed(); render(); };
       card.addEventListener('mousedown', e => { if (!e.target.closest('button')) { activate(null); reveal(`sup[data-fid="${id}"]`); } });
     });
+    wireTop();
     $('#np-add-c', list).onmousedown = e => e.preventDefault();
     $('#np-add-f', list).onmousedown = e => e.preventDefault();
     $('#np-add-c', list).onclick = addComment;
     $('#np-add-f', list).onclick = addFootnote;
     if (focusSel) { const t = list.querySelector(focusSel); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
   }
+  // ---- tags: the This chapter / Whole book switch and the row of tags to show one at a time
+  function scopeHTML() {
+    return `<div class="np-scope seg-row"><button type="button" class="${scope === 'chapter' ? 'on' : ''}" data-s="chapter">This chapter</button><button type="button" class="${scope === 'book' ? 'on' : ''}" data-s="book">Whole book</button></div>`;
+  }
+  function tagRowHTML(cs) {
+    if (!T()) return '';
+    const n = {}; let none = 0;
+    for (const c of cs) { if (c.tag) n[c.tag] = (n[c.tag] || 0) + 1; else none++; }
+    const tags = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+    if (filt && !n[filt]) filt = null;
+    if (!tags.length) return '';
+    return `<div class="np-tags">
+      <button type="button" class="np-tag ${filt === null ? 'on' : ''}" data-f="*">All ${cs.length}</button>
+      ${tags.map(t => `<span class="np-tag ${filt === t ? 'on' : ''}"><button type="button" class="np-tdot" data-t="${esc(t)}" title="Colour" style="--tc:${T().colour(t)}"></button><button type="button" class="np-tname" data-f="${esc(t)}">${esc(t)} ${n[t]}</button></span>`).join('')}
+      ${none ? `<button type="button" class="np-tag ${filt === '' ? 'on' : ''}" data-f="">No tag ${none}</button>` : ''}
+    </div>`;
+  }
+  function wireTop() {
+    $$('.np-scope button', list).forEach(b => b.onclick = () => { if (scope === b.dataset.s) return; scope = b.dataset.s; filt = null; book = null; render(); });
+    $$('[data-f]', list).forEach(b => b.onclick = () => { filt = b.dataset.f === '*' ? null : b.dataset.f; render(); });
+    $$('.np-tdot', list).forEach(b => b.onclick = () => T().picker(b.closest('.np-tags'), b.dataset.t, render));
+  }
+  // every comment in the book, chapter by chapter; click one to go there
+  async function renderBook() {
+    const key = S.slug;
+    if (!book || bookFor !== key) {
+      list.innerHTML = scopeHTML() + '<p class="np-empty">Reading the book…</p>'; wireTop();
+      const got = T() ? await T().gather() : [];
+      if (scope !== 'book' || !isOpen || S.slug !== key) return;
+      book = got; bookFor = key;
+    }
+    // the open chapter from the page itself, so it is up to date
+    const live = T().gather ? book.map(g => g.doc.id === S.docId ? { doc: g.doc, comments: comments().map(c => ({ id: c.id, note: c.note, text: quoteOf(c), ...T().parse(c.note) })) } : g) : book;
+    if (S.docId && !live.some(g => g.doc.id === S.docId)) { const cs = comments(); if (cs.length) { const d = U.findNode(S.docId); if (d) live.push({ doc: d.node, comments: cs.map(c => ({ id: c.id, note: c.note, text: quoteOf(c), ...T().parse(c.note) })) }); } }
+    const allCs = live.flatMap(g => g.comments);
+    const top = scopeHTML() + `<div class="np-sec"><span>Comments</span><b>${allCs.length}</b></div>` + tagRowHTML(allCs);
+    const groups = live.map(g => ({ doc: g.doc, cs: g.comments.filter(c => filt === null || c.tag === filt) })).filter(g => g.cs.length);
+    const cut = t => t.length > 90 ? t.slice(0, 88) + '…' : t;
+    list.innerHTML = top + (groups.length ? groups.map(g => `<div class="np-grp">${esc(g.doc.title || 'Untitled')} · ${g.cs.length}</div>` + g.cs.map(c =>
+      `<button type="button" class="np-card np-go" data-cid="${esc(c.id)}" data-doc="${esc(g.doc.id)}" style="--tc:${c.tag ? T().colour(c.tag) : '#e0b33a'}">
+        <div class="np-quote">“${esc(cut(c.text))}”</div>
+        ${c.tag ? `<div class="np-tagline">${T().chipHTML(c.tag)}</div>` : ''}
+        <div class="np-text">${c.rest ? esc(c.rest) : '<i>No note yet</i>'}</div>
+      </button>`).join('')).join('') + '<p class="np-empty">Click one to go there. ↑ ↓ go to the next one.</p>'
+      : '<p class="np-empty">No comments in this book yet. Select some words and press <b>Ctrl+Alt+M</b>.</p>');
+    wireTop();
+    $$('.np-go', list).forEach(b => b.onclick = () => go(b.dataset.doc, b.dataset.cid));
+  }
+  async function go(docId, cid) {
+    if (docId !== S.docId) { await U.openDoc(docId); }
+    requestAnimationFrame(() => { activate(cid); reveal(`span.cmt[data-cid="${cid}"]`); const c = list.querySelector(`.np-go[data-cid="${cid}"]`); if (c) c.focus({ preventScroll: true }); });
+  }
+  list.addEventListener('keydown', e => {
+    if (scope !== 'book' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    const cards = $$('.np-go', list); if (!cards.length) return;
+    e.preventDefault();
+    const i = cards.indexOf(document.activeElement);
+    const n = cards[Math.max(0, Math.min(cards.length - 1, i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)))];
+    go(n.dataset.doc, n.dataset.cid);
+  });
+
   function focusCard(selector) {
     requestAnimationFrame(() => { const t = list.querySelector(selector); if (t) { t.focus(); t.closest('.np-card').scrollIntoView({ block: 'nearest' }); t.closest('.np-card').classList.add('flash'); } });
   }
@@ -241,7 +331,8 @@ window.UnwipNotes = (function () {
 
   let t = null;
   U.on('input', () => { clearTimeout(t); t = setTimeout(() => { if (isOpen && !(document.activeElement && panel.contains(document.activeElement))) render(); else updateBadge(); }, 500); });
-  U.on('doc', () => { activate(null); render(); });
+  U.on('doc', () => { activate(null); render(); });   // in Whole book the list stays; the open chapter is read from the page
+  U.on('cmttags', () => { if (isOpen) render(); });
   U.on('revise', on => { if (on && isOpen) open(false); });
   U.on('leave', () => { if (isOpen) open(false); });
 
