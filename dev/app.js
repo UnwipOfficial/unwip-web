@@ -1997,7 +1997,7 @@
     if (sel.rangeCount) { const b = currentBlock(sel.anchorNode); if (b) { markScenes(b); if (b.previousElementSibling) markScenes(b.previousElementSibling); } }
     scheduleSave();
     updateCountsSoon();
-    if (typewriterActive()) typewriterScroll();
+    if (typewriterActive()) typewriterScroll(); else keepRoom();
     if (S.revise) scheduleRevise();
     emit('input', e);
     if (e.inputType === 'insertText') checkAutocomplete(); else hideAutocomplete();
@@ -3477,6 +3477,26 @@
     // which was the "jumping up and down" in Writer mode)
     const step = now => { const k = Math.max(0, Math.min(1, (now - t0) / dur)); editorWrap.scrollTop = from + (to - from) * (1 - Math.pow(1 - k, 3)); if (k < 1) twAnim = requestAnimationFrame(step); };
     twAnim = requestAnimationFrame(step);
+  }
+  // Two lines of room under the line you're typing (owner, 3 Dec): the page only scrolled once the cursor went past the
+  // bottom, so you typed right on the edge. Not in typewriter mode (it keeps the line in the middle) and not on a phone
+  // (mobile.js followCaret does the same there, above the keyboard).
+  let roomRaf = 0;
+  function keepRoom() {
+    cancelAnimationFrame(roomRaf);
+    roomRaf = requestAnimationFrame(() => {
+      if (document.activeElement !== editor || typewriterActive() || matchMedia('(max-width: 720px)').matches) return;
+      const sel = getSelection(); if (!sel.rangeCount || !editor.contains(sel.anchorNode)) return;
+      const r = sel.getRangeAt(0).cloneRange(); r.collapse(false);
+      const rs = r.getClientRects(); let b = rs.length ? rs[rs.length - 1] : null;
+      const blk = currentBlock(sel.anchorNode) || editor;
+      if (!b || !b.height) b = blk.getBoundingClientRect();
+      if (!b || !b.height) return;
+      const lh = parseFloat(getComputedStyle(blk).lineHeight) || b.height * 1.4;
+      const vv = window.visualViewport, w = editorWrap.getBoundingClientRect();
+      const bottom = Math.min(w.bottom, vv ? vv.offsetTop + vv.height : innerHeight) - 2 * lh;
+      if (b.bottom > bottom) editorWrap.scrollTop += Math.ceil(b.bottom - bottom);
+    });
   }
   // When the window changes size (a Mac takes most of a second to slide into full screen, and the page's top gap is
   // measured in screen height) keep the line you're on where it was, instead of letting the next key press yank it.
