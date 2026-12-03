@@ -4980,7 +4980,9 @@
 
   // ================================================================== SHORTCUTS
   document.addEventListener('keydown', e => {
-    const ctrl = e.ctrlKey || e.metaKey;
+    // Alt held means another shortcut (Ctrl+Alt+F footnote, Ctrl+Alt+M comment) or, on many Windows keyboards, AltGr
+    // typing a letter (ś, ń…): Ctrl+Alt+F also opened Find, Ctrl+Alt+N made a new document (stress test, 3 Dec)
+    const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
     if (!S.slug) return;
     if (e.key === 'F1') { e.preventDefault(); window.UnwipHelp && window.UnwipHelp.open(); }
     else if (e.key === 'F7') { e.preventDefault(); setRevise(!S.revise); }

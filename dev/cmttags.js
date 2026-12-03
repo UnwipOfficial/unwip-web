@@ -1,6 +1,6 @@
 // Unwip - comment tags (beta, 3 Dec). A comment that starts with a hashtag word ("#fix better name") is tagged "fix".
-// The tag lives in the comment's own text (data-note), so it travels with the book, through Dropbox and into exports
-// as plain comment text; nothing else in the chapter changes. Each tag has a colour, kept in Settings (cmtTags), so
+// The tag lives in the comment's own text (data-note), so it travels with the book and through Dropbox like any
+// comment; nothing else in the chapter changes. (Comments aren't exported, so neither are tags.) Each tag has a colour, kept in Settings (cmtTags), so
 // the same tag looks the same in every book. The highlight colours come from CSS rules matched on data-note, so
 // colouring never touches the chapter itself.
 window.UnwipCmtTags = (function () {
@@ -20,12 +20,16 @@ window.UnwipCmtTags = (function () {
   const all = () => (S.settings && S.settings.cmtTags) || {};
   const colour = tag => all()[tag] || UNKNOWN;
 
-  async function setAll(t) { S.settings = await api.setSettings({ cmtTags: t }); paint(); U.emit('cmttags'); }
+  async function setAll(t, w) { S.settings = await api.setSettings({ cmtTags: t }); paint(); U.emit('cmttags', w); }
   // a tag seen for the first time gets the next colour nobody uses yet
-  function ensure(tag) {
-    if (!tag || all()[tag]) return;
-    const t = { ...all() }, used = new Set(Object.values(t));
-    t[tag] = PALETTE.find(c => !used.has(c)) || PALETTE[Object.keys(t).length % PALETTE.length];
+  function ensure(...tags) {
+    const t = { ...all() }; let added = false;
+    for (const tag of tags) {
+      if (!tag || t[tag]) continue;
+      const used = new Set(Object.values(t));
+      t[tag] = PALETTE.find(c => !used.has(c)) || PALETTE[Object.keys(t).length % PALETTE.length]; added = true;
+    }
+    if (!added) return;
     S.settings = { ...(S.settings || {}), cmtTags: t }; paint();   // straight away, so the highlight is right as you type
     setAll(t);
   }
@@ -94,9 +98,17 @@ window.UnwipCmtTags = (function () {
   }
 
   // ---- rename or take a tag off every comment in the open book (only data-note changes)
+  // Dropbox (the connection that matters most): bring in other devices' changes first, so no chapter is written from an
+  // older copy (that would make a conflicted copy), and hold syncing until every chapter is written, then send them in
+  // one go, the same as an import.
   async function retag(from, to) {
     if (!S.project) return 0;
     await U.flushSave();
+    const D = window.UnwipDropbox;
+    if (D && D.connected && D.connected()) { U.toast('Checking Dropbox first…', '', 2500); try { await D.sync({ quiet: true }); } catch {} }
+    return U.holdSync ? U.holdSync(() => retagNow(from, to)) : retagNow(from, to);
+  }
+  async function retagNow(from, to) {
     let n = 0;
     const fix = root => { let k = 0; for (const s of root.querySelectorAll('span.cmt[data-note]')) { const p = parse(s.dataset.note); if (p.tag === from) { s.dataset.note = join(to, p.rest); k++; } } return k; };
     for (const d of docsInOrder()) {
@@ -130,17 +142,17 @@ window.UnwipCmtTags = (function () {
           const nt = v && parse('#' + v.trim().replace(/^#/, '')).tag;
           if (!nt || nt === t) return;
           const k = await retag(t, nt);
-          const a = { ...all() }; a[nt] = a[nt] || a[t]; delete a[t]; await setAll(a);
+          const a = { ...all() }; a[nt] = a[nt] || a[t]; delete a[t]; await setAll(a, { rewrote: true });
           counts[nt] = (counts[nt] || 0) + (counts[t] || 0); delete counts[t];
           U.toast(k ? `Renamed on ${k} comment${k === 1 ? '' : 's'} in this book.` : 'Renamed.');
-          draw(); U.emit('cmttags');
+          draw();
         };
         $('[data-act=del]', row).onclick = async () => {
           if (counts[t] && !(await U.confirmBox(`Delete #${t}?`, `The ${counts[t]} comment${counts[t] === 1 ? '' : 's'} with it in this book stay, without the tag.`, 'Delete'))) return;
           const k = await retag(t, '');
-          const a = { ...all() }; delete a[t]; await setAll(a); delete counts[t];
+          const a = { ...all() }; delete a[t]; await setAll(a, { rewrote: true }); delete counts[t];
           U.toast(k ? `Took #${t} off ${k} comment${k === 1 ? '' : 's'}.` : 'Deleted.');
-          draw(); U.emit('cmttags');
+          draw();
         };
       });
     };

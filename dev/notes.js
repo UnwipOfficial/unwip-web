@@ -221,6 +221,8 @@ window.UnwipNotes = (function () {
     const n = {}; let none = 0;
     for (const c of cs) { if (c.tag) n[c.tag] = (n[c.tag] || 0) + 1; else none++; }
     const tags = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+    // a tag made on another device whose colour hasn't arrived yet gets one here (prefsync keeps the newest list)
+    const known = T().all(), missing = tags.filter(t => !known[t]); if (missing.length) setTimeout(() => T().ensure(...missing), 0);
     if (filt && !n[filt]) filt = null;
     if (!tags.length) return '';
     return `<div class="np-tags">
@@ -332,7 +334,7 @@ window.UnwipNotes = (function () {
   let t = null;
   U.on('input', () => { clearTimeout(t); t = setTimeout(() => { if (isOpen && !(document.activeElement && panel.contains(document.activeElement))) render(); else updateBadge(); }, 500); });
   U.on('doc', () => { activate(null); render(); });   // in Whole book the list stays; the open chapter is read from the page
-  U.on('cmttags', () => { if (isOpen) render(); });
+  U.on('cmttags', w => { if (w && w.rewrote) book = null; if (isOpen) render(); });   // a rename or delete changed other chapters
   U.on('revise', on => { if (on && isOpen) open(false); });
   U.on('leave', () => { if (isOpen) open(false); });
 
