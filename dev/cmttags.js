@@ -35,11 +35,16 @@ window.UnwipCmtTags = (function () {
   }
   const setColour = (tag, c) => setAll({ ...all(), [tag]: c });
 
-  // the highlight in the chapter: one rule per tag, matched on the comment text (tags are letters, digits, _ and -)
+  // the highlight in the chapter: one rule per tag, matched on the comment text (tags are letters, digits, _ and -).
+  // Written under :root[data-theme] so it outranks the plain yellow, which dark mode sets with :root[data-theme="dark"]
+  // (the owner, 3 Dec: blue showed only as a blue underline on yellow in dark mode)
   const style = document.createElement('style'); style.id = 'cmt-tag-css'; document.head.appendChild(style);
   function paint() {
-    style.textContent = Object.entries(all()).filter(([k]) => /^[\p{L}\p{N}_-]+$/u.test(k)).map(([k, c]) =>
-      `.editor span.cmt[data-note^="#${k} " i], .editor span.cmt[data-note="#${k}" i] { background: color-mix(in srgb, ${c} 24%, transparent); border-bottom-color: ${c}; }`).join('\n');
+    style.textContent = Object.entries(all()).filter(([k]) => /^[\p{L}\p{N}_-]+$/u.test(k)).map(([k, c]) => {
+      const sel = pre => `${pre} .editor span.cmt[data-note^="#${k} " i], ${pre} .editor span.cmt[data-note="#${k}" i]`;
+      return `${sel(':root[data-theme]')} { background: color-mix(in srgb, ${c} 26%, transparent); border-bottom-color: ${c}; }\n` +
+        `${sel(':root[data-theme="dark"]')} { background: color-mix(in srgb, ${c} 34%, transparent); }`;
+    }).join('\n');
   }
   paint();
 
