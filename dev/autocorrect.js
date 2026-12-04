@@ -106,11 +106,24 @@ window.UnwipAutocorrect = (function () {
   // ---- watching the typing: a word ends when a space or punctuation is typed after it
   let last = null;   // { node, start, from, to } of the last correction, so Ctrl+Z / Backspace can undo it
   editor.addEventListener('input', e => {
-    if (e.inputType === 'historyUndo' && last) { forget(last.from); last = null; return; }
+    if (e.inputType === 'historyUndo' && last) { if (!last.punct) forget(last.from); last = null; return; }
     if (e.inputType !== 'insertText' || !e.data || !/^[\s.,;:!?)\]"”’…—-]$/.test(e.data)) { if (e.inputType !== 'insertText') last = null; return; }
     if (S.view !== 'write') return;
     const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return;
     const n = sel.anchorNode, o = sel.anchorOffset; if (!n || n.nodeType !== 3) return;
+    // ... becomes … (owner, 4 Dec), on unless turned off; not when the dots follow another dot or an ellipsis. Backspace
+    // or Ctrl+Z straight after puts the dots back. (-- into — is app.js smartDash, Settings › Writing.)
+    if (cfg().punct !== false && e.data === '.') {
+      if (n.data.slice(o - 3, o) === '...' && n.data[o - 4] !== '.' && n.data[o - 4] !== '…') {
+        const from = '...', to = '…', at = o - from.length;
+        const r = document.createRange(); r.setStart(n, at); r.setEnd(n, o);
+        sel.removeAllRanges(); sel.addRange(r);
+        document.execCommand('insertText', false, to);
+        const a2 = getSelection();
+        last = { node: a2.anchorNode, at: a2.anchorOffset - to.length, from, to, mark: '', punct: true };
+        return;
+      }
+    }
     const text = n.data, endW = o - e.data.length; if (endW <= 0) return;
     let s0 = endW; while (s0 > 0 && WORDCH.test(text[s0 - 1])) s0--;
     let word = text.slice(s0, endW).replace(/^['’]+|['’]+$/g, '');
@@ -124,7 +137,8 @@ window.UnwipAutocorrect = (function () {
     const tokenStart = before.split(/\s/).pop() + word;
     if (/[\/@]|\.\w/.test(tokenStart) || /^(https?|www)/i.test(tokenStart)) return;
     const trimmed = before.replace(/[\s"“‘'(\[—–-]+$/, '');
-    const sentenceStart = !trimmed || /[.!?…]$/.test(trimmed);
+    // an ellipsis trails off rather than ends the sentence, so no capital after … or ... (owner, 4 Dec)
+    const sentenceStart = !trimmed || /[!?]$/.test(trimmed) || (/\.$/.test(trimmed) && !/\.\.$/.test(trimmed));
     const prevWord = (trimmed.match(/([\p{L}.]+)[.!?…]?$/u) || [])[1] ? (trimmed.match(/([\p{L}.]+?)\.?$/u) || [])[1] : '';
     let timesElsewhere = 0;
     if (cfg().smart) { try { const all = editor.textContent.toLowerCase(), lw = word.toLowerCase(); const re = new RegExp(`(?<![\\p{L}])${lw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'gu'); timesElsewhere = (all.match(re) || []).length - 1; } catch {} }
@@ -153,7 +167,7 @@ window.UnwipAutocorrect = (function () {
     const r = document.createRange(); r.setStart(n, L.at); r.setEnd(n, o);
     sel.removeAllRanges(); sel.addRange(r);
     document.execCommand('insertText', false, L.from + L.mark);
-    forget(L.from);
+    if (!L.punct) forget(L.from);
   });
   // undone: twice and that word is never corrected again
   async function forget(word) {
@@ -210,13 +224,14 @@ window.UnwipAutocorrect = (function () {
   function settingsHTML() {
     const c = cfg();
     return `<label class="check full"><input type="checkbox" id="ac-on" ${c.on ? 'checked' : ''}> Correct common typos as I type (teh → the, dont → don’t, i → I)</label>
-      <label class="check full"><input type="checkbox" id="ac-caps" ${c.caps ? 'checked' : ''}> Capital letter at the start of a sentence</label>
+      <label class="check full"><input type="checkbox" id="ac-caps" ${c.caps ? 'checked' : ''}> Capital letter at the start of a sentence (not after …)</label>
+      <label class="check full"><input type="checkbox" id="ac-punct" ${c.punct !== false ? 'checked' : ''}> Turn three full stops (...) into an ellipsis (…) as I type</label>
       <label class="check full"><input type="checkbox" id="ac-smart" ${c.smart ? 'checked' : ''}> Also fix a word that’s one letter off a real word (never names, invented words or words you keep writing that way)</label>
       <div class="field full"><button class="btn" type="button" id="ac-manage">Your corrections…</button><div class="hint">Ctrl+Z or Backspace straight after a correction puts your word back. Do that twice for the same word and it’s never corrected again.</div></div>`;
   }
   function wireSettings(box) {
-    const set = async () => { const c = cfg(); await save({ ...c, on: box.querySelector('#ac-on').checked, caps: box.querySelector('#ac-caps').checked, smart: box.querySelector('#ac-smart').checked }); if (cfg().smart) loadDict(); };
-    ['#ac-on', '#ac-caps', '#ac-smart'].forEach(s => { const el = box.querySelector(s); if (el) el.onchange = set; });
+    const set = async () => { const c = cfg(); await save({ ...c, on: box.querySelector('#ac-on').checked, caps: box.querySelector('#ac-caps').checked, smart: box.querySelector('#ac-smart').checked, punct: box.querySelector('#ac-punct').checked }); if (cfg().smart) loadDict(); };
+    ['#ac-on', '#ac-caps', '#ac-smart', '#ac-punct'].forEach(s => { const el = box.querySelector(s); if (el) el.onchange = set; });
     const m = box.querySelector('#ac-manage'); if (m) m.onclick = manage;
   }
   // the PC/Mac right-click menu: Always correct to…
