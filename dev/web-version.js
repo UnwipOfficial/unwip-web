@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.25";
-window.UNWIP_LATEST_NOTES = "- Typing three full stops (...) turns them into an ellipsis (\u2026), and Unwip no longer capitalises the word after an ellipsis. Backspace straight after gives you the three dots back. Turn it off in Settings \u203a Autocorrect. (Two hyphens already become an em dash, in Settings \u203a Writing.)";
+window.UNWIP_VERSION = "0.48.26";
+window.UNWIP_LATEST_NOTES = "- Unwip now has a privacy policy, at unwip.app/privacy. It's linked from About Unwip in the app and from the website's footer.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;
