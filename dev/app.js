@@ -1707,7 +1707,7 @@
     try {
       await flushAll();
       if (S.saveFailing || U_saveFailing()) { back.remove(); toast('Unwip can’t update yet: some writing isn’t saved (the bar at the top says why). It updates once saving works again.', 'warn', 9000); return false; }
-      const D = window.UnwipDropbox;
+      const D = window.UnwipSyncChoice ? window.UnwipSyncChoice.service() : window.UnwipDropbox;   // syncchoice.js: Dropbox for now
       if (api.web && D && D.connected && D.connected()) {
         say('Syncing with Dropbox…');
         const ok = await Promise.race([D.sync({ quiet: true }), new Promise(r => setTimeout(() => r('slow'), 45000))]);
@@ -4648,7 +4648,8 @@
   }
   // the three-step Scrivener import lives in scrivimport.js
   // imports run with Dropbox syncing held back until the whole book is written (dropbox.js hold)
-  const holdSync = fn => window.UnwipDropbox && window.UnwipDropbox.hold ? window.UnwipDropbox.hold(fn) : fn();
+  const syncService = () => window.UnwipSyncChoice ? window.UnwipSyncChoice.service() : window.UnwipDropbox;   // syncchoice.js: Dropbox for now
+  const holdSync = fn => { const D = syncService(); return D && D.hold ? D.hold(fn) : fn(); };
   { const raw = importWordProject; importWordProject = (...a) => holdSync(() => raw(...a)); }
   { const raw = importDocxInto; importDocxInto = (...a) => holdSync(() => raw(...a)); }
   async function importScrivener() { if (window.UnwipScriv) return window.UnwipScriv.start(); }

@@ -109,7 +109,7 @@ window.UnwipCmtTags = (function () {
   async function retag(from, to) {
     if (!S.project) return 0;
     await U.flushSave();
-    const D = window.UnwipDropbox;
+    const D = window.UnwipSyncChoice ? window.UnwipSyncChoice.service() : window.UnwipDropbox;   // syncchoice.js: Dropbox for now
     if (D && D.connected && D.connected()) { U.toast('Checking Dropbox first…', '', 2500); try { await D.sync({ quiet: true }); } catch {} }
     return U.holdSync ? U.holdSync(() => retagNow(from, to)) : retagNow(from, to);
   }

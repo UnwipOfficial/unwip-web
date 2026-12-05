@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.26";
-window.UNWIP_LATEST_NOTES = "- Unwip now has a privacy policy, at unwip.app/privacy. It's linked from About Unwip in the app and from the website's footer.";
+window.UNWIP_VERSION = "0.48.27";
+window.UNWIP_LATEST_NOTES = "- Groundwork for syncing with your own server (Nextcloud or WebDAV). Nothing changes on screen yet, and Dropbox works exactly as before: its code is now locked by a check, so it can't change by accident while this is built.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;
