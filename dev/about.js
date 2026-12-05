@@ -88,6 +88,7 @@ window.UnwipAbout = (function () {
       `Projects: ${projects.length} (${projects.reduce((a, p) => a + (p.words || 0), 0).toLocaleString()} words in total)`,
       S.project ? `Open: a project with ${(S.project.binder || []).reduce((a, r) => a + (r.children || []).length, 0)} top-level items, ${S.mode || ''} mode, view ${S.view || 'write'}` : 'Open: main screen',
       D ? `Dropbox: ${D.connected() ? 'connected' : 'not connected'}${D.lastError ? ` · last problem: ${hidePaths(D.lastError)}` : ''}` : '',
+      window.UnwipServer ? `Your own server: ${window.UnwipServer.connected() ? 'connected' : 'not connected'}` : '',   // never its address, username or password
       '',
       'What happened:',
       what || '(not filled in)',
@@ -259,5 +260,5 @@ window.UnwipAbout = (function () {
   }
   U.on('library', layoutCheck); layoutCheck();
 
-  return { about, report, licenses, rights, RIGHTS, note, log: () => log.slice() };
+  return { about, report, licenses, rights, RIGHTS, note, log: () => log.slice(), _reportText: reportText };
 })();

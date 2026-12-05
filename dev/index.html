@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; manifest-src 'self'; connect-src 'self' data: blob: https://api.dropboxapi.com https://content.dropboxapi.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; manifest-src 'self'; connect-src 'self' data: blob: https://api.dropboxapi.com https://content.dropboxapi.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https: http://127.0.0.1:* http://localhost:*">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -373,6 +373,7 @@
 <script src="dropbox-key.js"></script>
 <script src="dropbox.js"></script>
 <script src="dbximport.js"></script>
+<script src="serversync.js"></script>
 <script src="move.js"></script>
 <script src="usage.js"></script>
 <script src="pcsync.js"></script>
@@ -386,6 +387,7 @@
 <script src="continuity.js"></script>
 <script src="litrpg.js"></script>
 <script src="prefsync.js"></script>
+<script src="syncdevices.js"></script>
 <script src="ledger.js"></script>
 <script src="charsheet.js"></script>
 <script src="bible.js"></script>

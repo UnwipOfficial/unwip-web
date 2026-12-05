@@ -415,8 +415,15 @@ window.UnwipSync = (function () {
   async function settingsSection(body) {
     const box = $('#s-lib', body), extra = $('#s-extra', body);
     let info; try { info = await api.libraryInfo(); } catch { return; }
-    if (info.web && window.UnwipDropbox) {     // the web version with Dropbox sync
-      box.innerHTML = '<div id="dbx-card" class="dbx-card"></div>'; window.UnwipDropbox.fillCard($('#dbx-card', box)); extra.innerHTML = ''; return;
+    if (info.web && window.UnwipDropbox) {     // the web version with Dropbox sync (or your own server: serversync.js)
+      const V = window.UnwipServer;
+      const more = '<div id="sv-others"></div><div id="sv-devlist"></div>';
+      if (V && V.connected()) { box.innerHTML = '<div id="sv-card" class="dbx-card"></div>' + more; V.fillCard($('#sv-card', box)); }
+      else { box.innerHTML = '<div id="dbx-card" class="dbx-card"></div>' + more; window.UnwipDropbox.fillCard($('#dbx-card', box)); }
+      extra.innerHTML = '';
+      if (V) V.fillOthers($('#sv-others', box));
+      if (window.UnwipDevices) window.UnwipDevices.fillList($('#sv-devlist', box));
+      return;
     }
     if (info.web) {     // the web version (iPad / iPhone): projects live in this browser for now
       box.innerHTML = `<div class="sy-cur"><span class="sy-ic">📱</span><div><b>${esc(info.places[0].label)}</b><span class="sy-path">Saved inside this browser. Add Unwip to your Home Screen so it’s kept safe.</span></div></div>
@@ -435,6 +442,9 @@ window.UnwipSync = (function () {
       <div class="sy-moves">${others.map(p => `<button class="btn ${p.kind === 'dropbox' ? 'primary' : ''}" type="button" data-path="${esc(p.path)}" data-label="${esc(p.label)}" data-tip="${esc(p.path)}">${ICON[p.kind]} ${p.kind === 'default' ? 'Move back to this PC only' : `Sync with ${esc(p.label)}`}</button>`).join('')}
         <button class="btn ghost" type="button" id="sy-pick">Choose another folder…</button></div>`;
     $('#sy-open', box).onclick = () => api.revealProject(null);
+    // a folder the Nextcloud app keeps in step, and which service each of your devices uses (syncdevices.js)
+    if (api.libraryService && info.kind === 'custom') api.libraryService().then(s => { const b = $('.sy-cur b', box); if (s === 'server' && b && !$('.sy-badge', box)) b.insertAdjacentHTML('afterend', ' <em class="sy-badge" title="This folder is kept up to date by the Nextcloud app on this computer.">✓ kept in sync by Nextcloud</em>'); }).catch(() => {});
+    if (window.UnwipDevices) { box.insertAdjacentHTML('beforeend', '<div id="sv-devlist"></div>'); window.UnwipDevices.fillList($('#sv-devlist', box)); }
     $$('[data-path]', box).forEach(b => b.onclick = () => move(b.dataset.path, b.dataset.label));
     $('#sy-pick', box).onclick = async () => { const p = await api.libraryPick(); if (p) move(p, 'that folder'); };
     const s = S.settings || {};

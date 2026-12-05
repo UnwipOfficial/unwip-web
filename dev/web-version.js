@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.27";
-window.UNWIP_LATEST_NOTES = "- Groundwork for syncing with your own server (Nextcloud or WebDAV). Nothing changes on screen yet, and Dropbox works exactly as before: its code is now locked by a check, so it can't change by accident while this is built.";
+window.UNWIP_VERSION = "0.48.28";
+window.UNWIP_LATEST_NOTES = "- Unwip Dev only, for testing: Settings \u203a Where your books live \u203a Other ways to sync \u203a Nextcloud. Fill in your server, username and an app password, then Test connection checks each step and says plainly what's wrong if one fails. Connecting saves the details on this device only; your books don't sync with the server yet (that comes next).\n- Your devices: Settings \u203a Where your books live lists which service each of your devices syncs with. If one of them moves to another service (your PC to Nextcloud, say), the others say so when you open a book, so changes don't quietly stop reaching it. Writing always saves as usual.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

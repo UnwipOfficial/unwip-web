@@ -23,6 +23,7 @@ window.UnwipPrefs = (function () {
   const keepSeen = () => { try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch {} };
 
   let applying = false, pending = {}, timer = null, lastText = null, busy = null, rewrite = false;
+  let notes = {};   // entries that aren't settings (each device's "which sync service I use" note, syncdevices.js)
   const parse = t => { try { const j = JSON.parse(t || ''); return j && j.keys ? j : { v: 1, keys: {} }; } catch { return { v: 1, keys: {} }; } };
   const merge = (a, b) => { const out = { v: 1, keys: { ...a.keys } }; for (const [k, e] of Object.entries(b.keys || {})) if (!out.keys[k] || (e.at || 0) > (out.keys[k].at || 0)) out.keys[k] = e; return out; };
   function localValue(k) {
@@ -41,7 +42,7 @@ window.UnwipPrefs = (function () {
   // ---- a change on this device: write it out shortly after (several changes in a row go together)
   function mark(keys) { if (applying) return; const now = Date.now(); for (const k of keys) pending[k] = now; clearTimeout(timer); timer = setTimeout(push, 1200); }
   const push = one(async () => {
-    const keys = Object.keys(pending); if (!keys.length && !rewrite) return;
+    const keys = Object.keys(pending); if (!keys.length && !rewrite && !Object.keys(notes).length) return;
     rewrite = false;
     const r = await readFile(); if (!r) return;
     const { file, got } = r;
@@ -49,7 +50,8 @@ window.UnwipPrefs = (function () {
       const val = localValue(k); if (val === undefined) continue;
       if (!file.keys[k] || pending[k] >= (file.keys[k].at || 0)) { file.keys[k] = { at: pending[k], val }; seen[k] = pending[k]; }
     }
-    pending = {}; keepSeen();
+    for (const [k, e] of Object.entries(notes)) if (!file.keys[k] || (e.at || 0) >= (file.keys[k].at || 0)) file.keys[k] = e;
+    pending = {}; notes = {}; keepSeen();
     const text = JSON.stringify(file); lastText = text;
     await api.prefsWrite(text, (got.extra || []).map(x => x.name)).catch(() => {});
   });
@@ -112,5 +114,8 @@ window.UnwipPrefs = (function () {
   window.addEventListener('focus', () => pull());
   if (api.onPrefsChange) api.onPrefsChange(() => pull());
 
-  return { changed: key => { if (STORE[key]) mark([key]); }, pull, push, SHARED, _state: () => ({ seen, pending }) };
+  // a note that isn't a setting (never applied as one): written with the settings, read back with notes(prefix)
+  const note = (key, val) => { if (ALL.includes(key)) return; notes[key] = { at: Date.now(), val }; clearTimeout(timer); timer = setTimeout(push, 300); };
+  const readNotes = async prefix => { const r = await readFile(); const out = {}; if (r) for (const [k, e] of Object.entries(r.file.keys)) if (k.startsWith(prefix)) out[k] = e; return out; };
+  return { changed: key => { if (STORE[key]) mark([key]); }, pull, push, note, notes: readNotes, SHARED, _state: () => ({ seen, pending }) };
 })();

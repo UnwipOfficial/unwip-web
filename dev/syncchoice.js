@@ -5,8 +5,12 @@
 // Callers that only need "sync first" or "hold syncing" ask here; the Dropbox card, sign-in and import stay Dropbox's own.
 (function () {
   const service = () => window.UnwipDropbox;
-  // which one is connected right now ('dropbox' or null)
-  const active = () => { const s = service(); try { return s && s.connected && s.connected() ? 'dropbox' : null; } catch { return null; } };
+  // which one is connected right now ('dropbox', 'server' or null)
+  const active = () => {
+    try { const d = window.UnwipDropbox; if (d && d.connected && d.connected()) return 'dropbox'; } catch {}
+    try { const v = window.UnwipServer; if (v && v.connected()) return 'server'; } catch {}   // serversync.js (step 3: connecting only)
+    return null;
+  };
   // the one-at-a-time rule: a second service can't be connected while another is
   const canConnect = which => { const a = active(); return !a || a === which; };
   window.UnwipSyncChoice = { service, active, canConnect };
