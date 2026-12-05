@@ -1262,7 +1262,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .sy-cur b { font-weight: 650; }
 .sy-ic { font-size: 22px; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
 .sy-path { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sy-badge { font-style: normal; font-size: 11px; font-weight: 700; background: #3f9a5a; color: #fff; border-radius: 9px; padding: 1px 7px; margin-left: 6px; }
+.sy-badge { white-space: nowrap; display: inline-block; font-style: normal; font-size: 11px; font-weight: 700; background: #3f9a5a; color: #fff; border-radius: 9px; padding: 1px 7px; margin-left: 6px; }
 .sy-moves { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .sy-note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0 !important; }
 .sy-list { display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow: auto; margin: 8px 0; }
@@ -4269,3 +4269,22 @@ html.sync-server #dbx-pill, html.sync-server #dbx-mini { display: none !importan
 .sv-ban b { font-size: 13.5px; }
 .sv-ban-b { display: flex; gap: 8px; margin-top: 4px; }
 :root[data-theme="dark"] .sv-ban { background: #3a3120; border-color: #6b5626; color: #efe3c6; }
+
+/* ---- drag the binder or the right-hand panel wider (panelsize.js): computers only */
+html.pw-desk .binder { width: var(--binder-w, 270px); position: relative; }
+html.pw-desk .main .revise-panel:not(.pl-side) { width: var(--rpanel-w, 340px); position: relative; }
+.pw-edge { display: none; }
+html.pw-desk .pw-edge { display: block; position: absolute; top: 0; bottom: 0; width: 9px; z-index: 6; cursor: col-resize; touch-action: none; }
+html.pw-desk .pw-edge.pw-l { right: -5px; }
+html.pw-desk .pw-edge.pw-r { left: -5px; }
+html.pw-desk .pw-edge::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 3px; border-radius: 2px; background: transparent; transition: background .12s; }
+html.pw-desk .pw-edge:hover::after, html.pw-desk .pw-edge.on::after { background: var(--accent); }
+html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-select: none !important; }
+/* "Sync with external service" (sync.js, PC) */
+.sy-ext-wrap { position: relative; display: inline-block; }
+.sy-extmenu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 300px; max-width: 460px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.sy-extmenu button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; font: inherit; font-size: 13px; color: var(--text); background: none; border: 0; border-radius: 6px; padding: 7px 9px; cursor: pointer; }
+.sy-extmenu button:hover, .sy-extmenu button:focus-visible { background: var(--accent-soft); }
+.sy-extmenu button span { color: var(--muted); font-size: 11.5px; word-break: break-all; }
+.sy-extmenu .sy-extpick { border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: 4px; }
+.sy-extnote { color: var(--muted); font-size: 11.5px; padding: 4px 9px; }

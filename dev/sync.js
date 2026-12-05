@@ -440,10 +440,31 @@ window.UnwipSync = (function () {
       ${cur.computersOnly && sharedPlace ? `<p class="sy-note sy-alert">⚠ Your phone and iPad can’t see this folder. Dropbox only lets them use <b>Dropbox › Apps › Unwip</b>. Tap <b>Sync with Dropbox (shared with the phone and iPad)</b> below to move your books there; nothing is deleted.</p>` : ''}
       ${info.kind === 'default' && !info.places.some(p => p.kind === 'dropbox') ? '<p class="sy-note">To sync between devices, install the Dropbox app on this PC, then come back here. Unwip will offer to move your projects into it.</p>' : ''}
       <div class="sy-moves">${others.map(p => `<button class="btn ${p.kind === 'dropbox' ? 'primary' : ''}" type="button" data-path="${esc(p.path)}" data-label="${esc(p.label)}" data-tip="${esc(p.path)}">${ICON[p.kind]} ${p.kind === 'default' ? 'Move back to this PC only' : `Sync with ${esc(p.label)}`}</button>`).join('')}
+        ${api.librarySyncApps ? '<span class="sy-ext-wrap"><button class="btn" type="button" id="sy-ext" aria-haspopup="menu">⟳ Sync with external service</button></span>' : ''}
         <button class="btn ghost" type="button" id="sy-pick">Choose another folder…</button></div>`;
     $('#sy-open', box).onclick = () => api.revealProject(null);
     // a folder the Nextcloud app keeps in step, and which service each of your devices uses (syncdevices.js)
-    if (api.libraryService && info.kind === 'custom') api.libraryService().then(s => { const b = $('.sy-cur b', box); if (s === 'server' && b && !$('.sy-badge', box)) b.insertAdjacentHTML('afterend', ' <em class="sy-badge" title="This folder is kept up to date by the Nextcloud app on this computer.">✓ kept in sync by Nextcloud</em>'); }).catch(() => {});
+    if (api.libraryService && info.kind === 'custom') api.libraryService(true).then(s => { const b = $('.sy-cur b', box); if (s && (s.service === 'server' || s.service === 'syncthing') && s.app && b && !$('.sy-badge', box)) b.insertAdjacentHTML('afterend', ` <em class="sy-badge" title="This folder is kept up to date by the ${esc(s.app)} app on this computer.">✓ kept in sync by ${esc(s.app)}</em>`); }).catch(() => {});
+    // "Sync with external service": the syncing apps found on this computer (Nextcloud, ownCloud, Syncthing), or pick
+    // the folder yourself. The books move the same way as the Dropbox button (move(), nothing deleted).
+    const ext = $('#sy-ext', box);
+    if (ext) ext.onclick = async e => {
+      e.stopPropagation();
+      const old = $('.sy-extmenu', box); if (old) { old.remove(); return; }
+      const apps = await api.librarySyncApps().catch(() => []);
+      const menu = document.createElement('div'); menu.className = 'sy-extmenu'; menu.setAttribute('role', 'menu');
+      menu.innerHTML = (apps.length ? `<div class="sy-extnote">Found on this ${/Mac/i.test(navigator.platform || '') ? 'Mac' : 'PC'}:</div>` + apps.map((a, i) => `<button type="button" role="menuitem" data-i="${i}"><b>${a.app === 'Syncthing' ? '⟳' : '☁'} ${esc(a.label)}</b><span>${esc(a.path)}</span></button>`).join('')
+        : '<div class="sy-extnote">No Nextcloud, ownCloud or Syncthing folders found on this computer.</div>')
+        + '<button type="button" role="menuitem" data-i="pick" class="sy-extpick">Pick the folder yourself…</button>';
+      ext.parentElement.appendChild(menu);
+      const close = ev => { if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('mousedown', close, true); } };
+      document.addEventListener('mousedown', close, true);
+      menu.querySelectorAll('[data-i]').forEach(btn => btn.onclick = async () => {
+        menu.remove(); document.removeEventListener('mousedown', close, true);
+        if (btn.dataset.i === 'pick') { const p = await api.libraryPick(); if (p) move(p, 'that folder'); return; }
+        const a = apps[+btn.dataset.i]; if (a) move(a.path, a.app);
+      });
+    };
     if (window.UnwipDevices) { box.insertAdjacentHTML('beforeend', '<div id="sv-devlist"></div>'); window.UnwipDevices.fillList($('#sv-devlist', box)); }
     $$('[data-path]', box).forEach(b => b.onclick = () => move(b.dataset.path, b.dataset.label));
     $('#sy-pick', box).onclick = async () => { const p = await api.libraryPick(); if (p) move(p, 'that folder'); };
@@ -477,7 +498,7 @@ window.UnwipSync = (function () {
       const r = await api.libraryMove(target);
       await U.showLibrary();
       U.modal({ title: 'Done', body: `<p>${r.moved ? `${r.moved} item${r.moved > 1 ? 's' : ''} copied` : 'Nothing needed copying'}${r.kept ? `, and ${r.kept} project${r.kept > 1 ? 's were' : ' was'} already there and up to date` : ''}.</p><p>Your projects now live in <b>${esc(r.path)}</b>.</p>${r.old && r.old !== r.path ? `<p class="rp-note">Your old folder is kept as <b>${esc(r.old)}</b>. Once you’ve checked everything opens fine, you can delete it.</p>` : ''}
-        <p class="rp-note">On your other device: install Unwip, then Settings → Where your books live → Sync with Dropbox. It will find these projects.</p>`, buttons: [{ label: 'OK', value: true, kind: 'primary' }] });
+        <p class="rp-note">${/dropbox/i.test(label) ? 'On your other device: install Unwip, then Settings → Where your books live → Sync with Dropbox. It will find these projects.' : /^(Nextcloud|ownCloud|Syncthing)$/.test(label) ? `On your other computers: let ${esc(label)} sync this folder there too, then in Unwip choose it in Settings → Where your books live.` : 'On your other computers: choose the same folder in Settings → Where your books live.'}</p>`, buttons: [{ label: 'OK', value: true, kind: 'primary' }] });
     } catch (e) { U.toast('Couldn’t move the books: ' + esc(e.message || e), 'warn', 8000); }
   }
 

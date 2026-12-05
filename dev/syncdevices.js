@@ -10,7 +10,8 @@ window.UnwipDevices = (function () {
   if (!api || !P || !P.note) return null;
   const { S } = U;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const LABEL = { dropbox: 'Dropbox', server: 'Nextcloud', none: 'this device only' };
+  const LABEL = { dropbox: 'Dropbox', server: 'your own server', syncthing: 'Syncthing', none: 'this device only' };
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
   const DAY = 86400000, RECENT = 30 * DAY;
   const PREFIX = 'device:';
   const MEMO = 'unwip-devnote', WARNED = 'unwip-devwarned';
@@ -88,7 +89,7 @@ window.UnwipDevices = (function () {
     const rows = all.filter(d => d.me || Date.now() - d.seen < RECENT);
     if (rows.length < 2) { host.innerHTML = ''; return; }
     const odd = rows.filter(d => !d.me && d.service !== mine && mine !== 'unknown');
-    host.innerHTML = `<div class="sv-devs"><div class="sv-devs-h">Your devices</div>${rows.map(d => `<div class="sv-dev"><span>${icon(d)} ${d.me ? `This ${esc(here())}` : esc(name(d))}</span><span class="${!d.me && odd.includes(d) ? 'sv-warn' : 'sv-same'}">${!d.me && odd.includes(d) ? '⚠ ' : ''}${esc(LABEL[d.service] || '')}${d.me ? '' : ` · ${esc(when(d.seen))}`}</span></div>`).join('')}
+    host.innerHTML = `<div class="sv-devs"><div class="sv-devs-h">Your devices</div>${rows.map(d => `<div class="sv-dev"><span>${icon(d)} ${d.me ? `This ${esc(here())}` : esc(name(d))}</span><span class="${!d.me && odd.includes(d) ? 'sv-warn' : 'sv-same'}">${!d.me && odd.includes(d) ? '⚠ ' : ''}${esc(cap(LABEL[d.service] || ''))}${d.me ? '' : ` · ${esc(when(d.seen))}`}</span></div>`).join('')}
       ${odd.length ? `<p class="sy-note">${odd.map(d => esc(name(d))).join(' and ')} ${odd.length > 1 ? 'are' : 'is'} on a different service, so changes don’t cross between ${odd.length > 1 ? 'them' : 'it'} and this ${esc(here())}. Moving keeps everything: anything changed in both places is kept twice, never lost.</p>` : ''}</div>`;
   }
 

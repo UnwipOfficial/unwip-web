@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.28";
-window.UNWIP_LATEST_NOTES = "- Unwip Dev only, for testing: Settings \u203a Where your books live \u203a Other ways to sync \u203a Nextcloud. Fill in your server, username and an app password, then Test connection checks each step and says plainly what's wrong if one fails. Connecting saves the details on this device only; your books don't sync with the server yet (that comes next).\n- Your devices: Settings \u203a Where your books live lists which service each of your devices syncs with. If one of them moves to another service (your PC to Nextcloud, say), the others say so when you open a book, so changes don't quietly stop reaching it. Writing always saves as usual.";
+window.UNWIP_VERSION = "0.48.29";
+window.UNWIP_LATEST_NOTES = "- Drag the binder or the right-hand panel wider: on a PC, Mac or a computer's browser, drag the inside edge of either. Double-click the edge to put it back. Unwip remembers the size on that computer. iPhone and iPad stay as they are.\n- PC and Mac: Settings \u203a Where your books live \u203a Sync with external service lists the Nextcloud, ownCloud and Syncthing folders on your computer, or you pick the folder yourself. Your books move there the same way as with Dropbox (nothing is deleted), and Settings says which app keeps them in sync.\n- Unwip Dev: \"Other ways to sync\" is now called Your own server (WebDAV), for Nextcloud, ownCloud, Synology, rclone and others.\n- The web version on a computer now says \"On this browser only\" (it said \"On this This browser only\").";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

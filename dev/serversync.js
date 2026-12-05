@@ -121,12 +121,12 @@ window.UnwipServer = (function () {
 
   // ---------------------------------------------------------------- wording
   const PROBLEM = {
-    address: ['That isn’t a server address', 'Type the address you use to open your Nextcloud in a browser, like https://cloud.example.com.'],
+    address: ['That isn’t a server address', 'Type the address of your server, the one you open in a browser, like https://cloud.example.com.'],
     http: ['Only secure addresses (https)', 'Unwip only sends your password over a secure connection. Use the https:// address of your server.'],
     unreachable: ['Couldn’t find the server', 'Check the address, and that this device is online. If the server is at home, it may only be reachable on your home network.'],
     slow: ['The server took too long', 'It may be busy or the connection slow. Try again in a minute.'],
     cors: ['Your server doesn’t let browser apps in yet', null],
-    signin: ['Couldn’t sign in', 'Check the username and the app password. An app password is made in Nextcloud: your picture › Personal settings › Security › Create new app password.'],
+    signin: ['Couldn’t sign in', 'Check the username and password. On Nextcloud, use an app password: your picture › Personal settings › Security › Create new app password.'],
     notdav: ['That isn’t a WebDAV address', 'For Nextcloud, the plain address of your server is enough. For another WebDAV server, use its full WebDAV address.'],
     folder: ['Couldn’t use that folder', 'Something that isn’t a folder has that name, or the folder can’t be made. Try another folder name.'],
     locked: ['The folder is locked on the server', 'Another app is working in it. Try again in a minute.'],
@@ -136,11 +136,15 @@ window.UnwipServer = (function () {
     odd: ['The server gave an answer Unwip didn’t expect', 'Try again. If it keeps happening, use Report a problem.'],
     other: ['One sync service at a time', 'Disconnect Dropbox first. Disconnecting deletes nothing.'],
   };
+  const CORS_ANY = `<div class="sv-fix"><b>A one-time step, done by whoever runs the server</b><p style="margin:4px 0">The server has to allow browser apps from <code>${esc(location.origin)}</code>. In its settings this is usually called CORS or “allowed origins”.</p>
+    <span>Behind a proxy (nginx and the like)? It may need the same site allowed there too.</span></div>`;
   const CORS_FIX = `<div class="sv-fix"><b>A one-time step, done by whoever runs the server</b><ol>
     <li>Apps › install <b>WebAppPassword</b> (from the Nextcloud app store)</li>
     <li>Settings › Administration › WebAppPassword</li>
     <li>Add <code>${esc(location.origin)}</code> to <b>Allowed origins</b> (WebDAV)</li></ol>
     <span>Behind a proxy (nginx and the like)? It may need the same site allowed there too.</span></div>`;
+  // a plain address (no path) is most likely Nextcloud: its own steps then; a full WebDAV address gets the general ones
+  const looksNextcloud = raw => { const a = parseAddress(raw); try { const p = new URL(a.url).pathname.replace(/\/+$/, ''); return !p || /\/remote\.php\//.test(p); } catch { return false; } };
   const STEPS = [['found', 'Found your server'], ['allowed', 'Browser apps allowed'], ['signin', 'Signed in'], ['webdav', 'WebDAV works'], ['folder', 'Folder ready'], ['write', 'Wrote, read and removed a test file']];
 
   // ---------------------------------------------------------------- the setup form (Settings › Where your books live › Nextcloud)
@@ -152,10 +156,10 @@ window.UnwipServer = (function () {
     body.innerHTML = `<label class="sv-f">Server address<input type="url" id="sv-addr" placeholder="https://cloud.example.com" autocomplete="url" autocapitalize="off" spellcheck="false"></label>
       <label class="sv-f">Username<input type="text" id="sv-user" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
       <label class="sv-f">App password<input type="password" id="sv-pass" autocomplete="current-password"></label>
-      <p class="sv-small">Make one in Nextcloud: your picture › Personal settings › Security › Create new app password. It’s kept on this ${esc(deviceWord())} only.</p>
+      <p class="sv-small">Use an app password if your server has them (Nextcloud: your picture › Personal settings › Security). It’s kept on this ${esc(deviceWord())} only.</p>
       <label class="sv-f">Folder<input type="text" id="sv-folder" value="Unwip" autocapitalize="off" spellcheck="false"></label>
       <div class="sv-steps" id="sv-steps"></div><div id="sv-out"></div>
-      <p class="sv-small">Other WebDAV servers work too: use the server’s WebDAV address.</p>`;
+      <p class="sv-small">For Nextcloud, the plain address is enough. For other servers, use the WebDAV address.</p>`;
     let back = null, passed = null;
     const val = () => ({ address: body.querySelector('#sv-addr').value, user: body.querySelector('#sv-user').value, pass: body.querySelector('#sv-pass').value, folder: body.querySelector('#sv-folder').value });
     const go = async () => {
@@ -168,12 +172,12 @@ window.UnwipServer = (function () {
       } else {
         const [t, d] = PROBLEM[r.problem] || PROBLEM.odd;
         steps.insertAdjacentHTML('beforeend', `<span class="sv-bad">✕ ${esc(t)}</span>`);
-        out.innerHTML = r.problem === 'cors' ? CORS_FIX : `<p class="sv-small">${esc(d)}</p>`;
+        out.innerHTML = r.problem === 'cors' ? (looksNextcloud(val().address) ? CORS_FIX : CORS_ANY) : `<p class="sv-small">${esc(d)}</p>`;
       }
       if (btn) { btn.disabled = false; btn.textContent = 'Test again'; }
       const c = back && back.querySelectorAll('.m-foot .btn')[2]; if (c) c.disabled = !r.ok;
     };
-    u.modal({ title: 'Nextcloud', body, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Test connection', value: null, kind: '', onClick: go}, { label: 'Connect', value: 'connect', kind: 'primary'}],
+    u.modal({ title: 'Your own server', body, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Test connection', value: null, kind: '', onClick: go}, { label: 'Connect', value: 'connect', kind: 'primary'}],
       onOpen: b => { back = b; const f = b.querySelectorAll('.m-foot .btn'); f[1].dataset.sv = 'test'; f[2].dataset.sv = 'connect'; f[2].disabled = true; } })
       .then(async v => {
         if (v !== 'connect' || !passed) return;
@@ -192,7 +196,7 @@ window.UnwipServer = (function () {
   // the server's card (in place of Dropbox's while the server is the connected service)
   function fillCard(card) {
     const i = info(); if (!card || !i) return;
-    card.innerHTML = `<div class="sy-cur"><span class="sy-ic">☁️</span><div><b>Nextcloud</b> <em class="sy-badge">connected</em><span class="sy-path">${esc(i.user)} · ${esc(i.host)} · folder ${esc(i.folder)}</span></div></div>
+    card.innerHTML = `<div class="sy-cur"><span class="sy-ic">☁️</span><div><b>Your own server</b> <em class="sy-badge">connected</em><span class="sy-path">${esc(i.user)} · ${esc(i.host)} · folder ${esc(i.folder)}</span></div></div>
       <p class="sy-note">Syncing your books with the server comes in the next Dev update. Until then your books stay on this ${esc(deviceWord())}, as before.</p>
       <div class="sy-moves"><button class="btn ghost" type="button" data-sv="off">Disconnect</button></div>`;
     card.querySelector('[data-sv="off"]').onclick = async () => {
@@ -206,7 +210,7 @@ window.UnwipServer = (function () {
     if (!window.UNWIP_DEV) { host.innerHTML = ''; return; }
     const C = window.UnwipSyncChoice, a = C ? C.active() : null;
     host.innerHTML = `<div class="sv-others"><div class="sv-devs-h">Other ways to sync</div>
-      <button class="sv-row${a === 'dropbox' ? ' off' : ''}" type="button" data-sv="nc" ${a === 'server' ? 'disabled' : ''}><span class="sv-ic">☁</span><span><b>Nextcloud</b><small>or another WebDAV server of your own</small></span><span class="sv-go">${a === 'server' ? 'connected' : '›'}</span></button>
+      <button class="sv-row${a === 'dropbox' ? ' off' : ''}" type="button" data-sv="nc" ${a === 'server' ? 'disabled' : ''}><span class="sv-ic">☁</span><span><b>Your own server (WebDAV)</b><small>Nextcloud, ownCloud, Synology, rclone and others</small></span><span class="sv-go">${a === 'server' ? 'connected' : '›'}</span></button>
       ${a === 'dropbox' ? '<p class="sy-note">You’re syncing with Dropbox. To use another service, disconnect Dropbox first.</p>' : ''}
       ${a === 'server' ? '<p class="sy-note">You’re syncing with your server. To use Dropbox instead, disconnect the server first.</p>' : ''}</div>`;
     const b = host.querySelector('[data-sv="nc"]'); if (b) b.onclick = () => (a === 'dropbox' ? switchFlow() : a ? null : openSetup());

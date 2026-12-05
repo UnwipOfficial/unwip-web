@@ -60,7 +60,7 @@
   const slugify = name => { let n = (name || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim().replace(/^[_@~.\s]+/, '').slice(0, 60).replace(/[. ]+$/, '').trim() || 'Untitled'; if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(n)) n += ' book'; return n; };
   const safeId = id => String(id).replace(/[^a-zA-Z0-9_-]/g, '');
   const pdir = slug => `${LIB}/${String(slug).replace(/[/\\]/g, '')}`;
-  const deviceName = (() => { const u = navigator.userAgent; return /iPad|Macintosh.*Mobile|Macintosh.*Touch/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac (browser)' : /Windows/.test(u) ? 'PC (browser)' : 'This browser'; })();
+  const deviceName = (() => { const u = navigator.userAgent; return /iPad|Macintosh.*Mobile|Macintosh.*Touch/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac (browser)' : /Windows/.test(u) ? 'PC (browser)' : 'browser'; })();   // "On this browser only" (it was 'This browser': "On this This browser only")
 
   // ------------------------------------------------------------------ files in and out: pickers and downloads
   function pickFiles({ accept = '', multiple = false, directory = false } = {}) {
