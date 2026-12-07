@@ -11,12 +11,16 @@ window.UnwipCmtTags = (function () {
   const UNKNOWN = '#8a857c';
   const WORD = /^#([\p{L}\p{N}_-]{1,40})(\s+|$)/u;
 
-  // "#fix better name" -> { tag: 'fix', rest: 'better name' }
+  // "#fix better name" -> { tag: 'fix', tags: ['fix'], rest: 'better name' }. Several tags at the start (beta, 6 Dec):
+  // "#fix #wording better name" -> tags ['fix', 'wording']; tag is always the first, which sets the highlight colour.
+  // A tag can be followed by a space, Enter or Tab (beta: "#wording" then Enter stayed plain text, and yellow).
   function parse(note) {
-    const m = (note || '').match(WORD);
-    return m ? { tag: m[1].toLowerCase(), rest: note.slice(m[0].length) } : { tag: '', rest: note || '' };
+    let rest = note || ''; const tags = [];
+    for (let m; (m = rest.match(WORD)); ) { const k = m[1].toLowerCase(); if (!tags.includes(k)) tags.push(k); rest = rest.slice(m[0].length); }
+    return { tag: tags[0] || '', tags, rest };
   }
-  const join = (tag, rest) => tag ? '#' + tag + (rest ? ' ' + rest : '') : rest;
+  // join('fix', rest) or join(['fix', 'wording'], rest)
+  const join = (tag, rest) => { const ts = (Array.isArray(tag) ? tag : [tag]).filter(Boolean); return ts.length ? ts.map(x => '#' + x).join(' ') + (rest ? ' ' + rest : '') : rest; };
   const all = () => (S.settings && S.settings.cmtTags) || {};
   const colour = tag => all()[tag] || UNKNOWN;
 
@@ -41,7 +45,8 @@ window.UnwipCmtTags = (function () {
   const style = document.createElement('style'); style.id = 'cmt-tag-css'; document.head.appendChild(style);
   function paint() {
     style.textContent = Object.entries(all()).filter(([k]) => /^[\p{L}\p{N}_-]+$/u.test(k)).map(([k, c]) => {
-      const sel = pre => `${pre} .editor span.cmt[data-note^="#${k} " i], ${pre} .editor span.cmt[data-note="#${k}" i]`;
+      // the first tag, followed by a space, a line break (\A, or \D for Windows'), a tab (\9), or nothing
+      const sel = pre => [' ', '\\A', '\\D', '\\9'].map(x => `${pre} .editor span.cmt[data-note^="#${k}${x}" i]`).concat(`${pre} .editor span.cmt[data-note="#${k}" i]`).join(', ');
       return `${sel(':root[data-theme]')} { background: color-mix(in srgb, ${c} 26%, transparent); border-bottom-color: ${c}; }\n` +
         `${sel(':root[data-theme="dark"]')} { background: color-mix(in srgb, ${c} 34%, transparent); }`;
     }).join('\n');
@@ -115,7 +120,8 @@ window.UnwipCmtTags = (function () {
   }
   async function retagNow(from, to) {
     let n = 0;
-    const fix = root => { let k = 0; for (const s of root.querySelectorAll('span.cmt[data-note]')) { const p = parse(s.dataset.note); if (p.tag === from) { s.dataset.note = join(to, p.rest); k++; } } return k; };
+    // every comment with the tag: renamed in place (kept once if it already had the new one), or taken off
+    const fix = root => { let k = 0; for (const s of root.querySelectorAll('span.cmt[data-note]')) { const p = parse(s.dataset.note); if (p.tags.includes(from)) { const ts = [...new Set(p.tags.map(x => x === from ? to : x).filter(Boolean))]; s.dataset.note = join(ts, p.rest); k++; } } return k; };
     for (const d of docsInOrder()) {
       if (d.id === S.docId) { const k = fix(U.editor); if (k) { n += k; U.scheduleSave(); } continue; }
       if (d.id === S.splitId) continue;   // open beside it: left as it is rather than fight the split view's own save
@@ -131,7 +137,7 @@ window.UnwipCmtTags = (function () {
   // ---- Settings › Appearance › Comment tags…
   async function openSettings() {
     const counts = {};
-    if (S.project) for (const g of await gather()) for (const c of g.comments) if (c.tag) counts[c.tag] = (counts[c.tag] || 0) + 1;
+    if (S.project) for (const g of await gather()) for (const c of g.comments) for (const tg of c.tags) counts[tg] = (counts[tg] || 0) + 1;
     for (const k of Object.keys(counts)) if (!all()[k]) ensure(k);
     const body = document.createElement('div');
     const draw = () => {

@@ -80,7 +80,7 @@ window.UnwipSprints = (function () {
         <div class="spr-table-wrap"><table class="spr-table">
           <thead><tr><th>When</th>${books.length > 1 && !book ? '<th>Book</th>' : ''}<th>Chapter</th><th class="n">Minutes</th><th class="n">Words</th><th class="n">WPM</th><th>How it went</th><th></th></tr></thead>
           <tbody>${runs.map((r, i) => { const d = new Date(r.date); return `<tr class="${r.wpm === s.best && s.best ? 'best' : ''}">
-            <td>${esc(d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))} <small>${esc(d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</small></td>
+            <td>${esc(d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }))} <small>${esc(d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</small></td>
             ${books.length > 1 && !book ? `<td>${esc(r.book)}</td>` : ''}
             <td class="spr-doc">${esc(r.doc || '–')}</td>
             <td class="n">${r.minutes}</td><td class="n">${fmt(r.words || 0)}</td><td class="n"><b>${r.wpm}</b>${r.wpm === s.best && s.best ? ' <span class="spr-star" title="Your best">★</span>' : ''}</td>

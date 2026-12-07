@@ -152,11 +152,19 @@ window.UnwipLedger = (function () {
             : R.stats.length || R.got.length ? '<p class="lg-ok">✓ Nothing to check: every stat change has a level-up or a [+N] to explain it, and nothing turns up before it’s acquired.</p>' : emptyHelp())
           : tab === 'stats' ? (R.stats.length ? who.map(w => `${who.length > 1 || w ? `<h4>${esc(w || 'Main character')}</h4>` : ''}<table class="lg-table"><tbody>${R.stats.filter(s => s.who === w).map((st, i) => `<tr><th>${esc(st.label)}</th><td>${spark(st, R.chs.length)}</td><td class="lg-vals">${st.values.map(v => `<button type="button" class="link-btn" data-go="${v.ci}" data-text="${esc('[' + v.text + ']')}" title="${esc(chName(v.ci))}">${v.max != null ? `${fmt(v.v)}/${fmt(v.max)}` : fmt(v.v)}</button>`).join(' → ')}</td></tr>`).join('')}</tbody></table>`).join('') : emptyHelp())
           : (R.got.length ? Object.entries(groups).map(([k, list]) => `<h4>${esc(KINDS[k] || k)}</h4><table class="lg-table"><tbody>${list.map(g => `<tr><th>${esc(g.name)}${g.kind === 'quest' ? (g.done != null ? ' <span class="lg-done">✓ complete</span>' : ' <span class="lg-open">open</span>') : ''}</th><td><button type="button" class="link-btn" data-go="${g.ch}" data-text="${esc('[' + g.text + ']')}">${esc(chName(g.ch))}</button>${g.done != null && g.done !== g.ch ? ` → done in ${esc(chName(g.done))}` : ''}${g.early != null ? ` <span class="lg-warn" title="Mentioned before this">👁 ${esc(chName(g.early))}</span>` : ''}</td></tr>`).join('')}</tbody></table>`).join('') : emptyHelp())
-        }</div>`;
+        }</div>
+        ${R.stats.length || R.got.length ? `<details class="lg-how"><summary>What counts as a ledger entry?</summary>${howText()}</details>` : ''}`;
       $$('[data-tab]', body).forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
       $$('[data-go]', body).forEach(b => b.onclick = () => goTo(+b.dataset.go, b.dataset.text));
       $$('[data-flag]', body).forEach(b => b.onclick = () => { const f = R.flags[+b.dataset.flag]; if (f.type === 'early') goTo(f.ci, f.g.name); else goTo(f.b.ci, '[' + f.b.text + ']'); });
     };
+    // what the ledger reads (beta, 6 Dec: "a little explainer … what text gets parsed as a ledger entry"), always one click away
+    const howText = () => `<ul class="lg-howlist">
+        <li><b>Only text in square brackets</b> on its own line or in a sentence: <b>[Strength: 14]</b>. Plain sentences like “his strength rose” aren’t read.</li>
+        <li><b>Stats:</b> a name and a number, <b>[Agility: 12]</b>, <b>[HP: 40/50]</b>, or a change, <b>[+2 Agility]</b>. Level-ups: <b>[Level Up! You are now Level 7]</b>.</li>
+        <li><b>Skills, spells, items, titles, classes and quests:</b> the word, then a colon and the name: <b>[New Skill Acquired: Shadow Step]</b>, <b>[Item Obtained: Rusty Key]</b>, <b>[Quest Complete: The Lost Cat]</b>.</li>
+        <li><b>Several characters:</b> start a block with <b>[Status: Ace]</b> and the stats under it belong to Ace.</li>
+        <li><b>To check</b> lists a stat that changes with no level-up or [+N] to explain it, and anything used before it’s acquired. Not always mistakes, just worth a look.</li></ul>`;
     const emptyHelp = () => `<p class="hint">No system messages found yet. The ledger reads anything in square brackets, like <b>[Strength: 14]</b>, <b>[HP: 40/50]</b>, <b>[Level Up! You are now Level 7]</b>, <b>[+2 Agility]</b>, <b>[New Skill Acquired: Shadow Step]</b>, <b>[Item Obtained: Rusty Key]</b> or <b>[Quest Complete: The Lost Cat]</b>. Put stats in a block that starts <b>[Status: Ace]</b> to keep them for one character.</p>`;
     const p = U.modal({ title: 'LitRPG ledger', body, wide: true, buttons: [{ label: 'Close', value: null, kind: 'primary' }] });
     try { R = await scan(); draw(); } catch (e) { console.error(e); body.innerHTML = '<p class="hint">Something went wrong reading the book.</p>'; }

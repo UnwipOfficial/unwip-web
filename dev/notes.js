@@ -14,6 +14,7 @@ window.UnwipNotes = (function () {
   // tags (beta, 3 Dec): which comments show, and from where
   let scope = 'chapter', filt = null, book = null, bookFor = null;   // filt: null all, '' no tag, else a tag
 
+  const UNDO = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘Z' : 'Ctrl+Z';
   const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const inEditor = () => { const s = getSelection(); return s.rangeCount && editor.contains(s.anchorNode) && S.docId; };
   const changed = () => { U.scheduleSave(); };
@@ -106,10 +107,10 @@ window.UnwipNotes = (function () {
     }
     return [...map.values()];
   }
-  function setNote(id, text) { for (const s of $$(`span.cmt[data-cid="${id}"]`, editor)) s.dataset.note = text; changed(); }
+  function setNote(id, text) { for (const s of $$(`span.cmt[data-cid="${id}"]`, editor)) s.dataset.note = text; seen.set(id, text); changed(); }
   function resolve(id) {
     for (const s of $$(`span.cmt[data-cid="${id}"]`, editor)) s.replaceWith(...s.childNodes);
-    editor.normalize(); changed(); render();
+    editor.normalize(); seen.delete(id); changed(); render();
   }
 
   // ---- footnotes
@@ -143,7 +144,7 @@ window.UnwipNotes = (function () {
     $('#btn-notes').classList.toggle('on', isOpen);
     if (isOpen) render(); else activate(null);
   }
-  function quoteOf(c) { const t = c.spans.map(s => s.textContent).join(' ').replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 88) + '…' : t; }
+  function quoteOf(c) { const t = c.spans.map(s => s.textContent).join(' ').replace(/\u200b/g, '').replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 88) + '…' : t; }
   function snippetAround(sup) {
     const b = U.currentBlock(sup); if (!b) return '';
     const pre = document.createRange(); pre.selectNodeContents(b); pre.setEndBefore(sup);
@@ -154,17 +155,17 @@ window.UnwipNotes = (function () {
     updateBadge();
     if (!isOpen) return;
     if (scope === 'book') return renderBook();
-    const cs = comments().map(c => ({ ...c, ...(T() ? T().parse(c.note) : { tag: '', rest: c.note }) })), fs = footnotes();
-    const shown = cs.filter(c => filt === null || c.tag === filt);
+    const cs = comments().map(c => ({ ...c, ...(T() ? T().parse(c.note) : { tag: '', tags: [], rest: c.note }) })), fs = footnotes();
+    const shown = cs.filter(c => filt === null || (filt === '' ? !c.tags.length : c.tags.includes(filt)));
     const focusSel = document.activeElement && document.activeElement.closest('.np-card') ? `[data-${document.activeElement.closest('.np-card').dataset.cid ? 'cid' : 'fid'}="${document.activeElement.closest('.np-card').dataset.cid || document.activeElement.closest('.np-card').dataset.fid}"] textarea` : null;
     list.innerHTML = scopeHTML() + `
       <div class="np-sec"><span>Comments</span><b>${cs.length}</b><button class="btn small ghost" id="np-add-c" title="Comment on the selected words (Ctrl+Alt+M)">+ Comment</button></div>
       ${tagRowHTML(cs)}
-      ${cs.length ? shown.map(c => `<div class="np-card" data-cid="${c.id}" data-tag="${esc(c.tag)}" style="--tc:${c.tag ? T().colour(c.tag) : '#e0b33a'}">
-          <div class="np-quote">“${esc(quoteOf(c))}”</div>
-          <div class="np-tagline">${c.tag ? T().chipHTML(c.tag) : ''}</div>
+      ${cs.length ? shown.map(c => `<div class="np-card${quoteOf(c) ? '' : ' gone'}" data-cid="${c.id}" data-tags="${esc(c.tags.join(' '))}" style="--tc:${c.tag ? T().colour(c.tag) : '#e0b33a'}">
+          ${quoteOf(c) ? `<div class="np-quote">“${esc(quoteOf(c))}”</div>` : `<div class="np-gone">The words for this comment were deleted. <span>${UNDO} brings them back, or remove the comment.</span></div>`}
+          <div class="np-tagline">${chipsHTML(c.tags)}</div>
           <textarea rows="2" placeholder="Write your comment… e.g. #fix better name">${esc(c.rest)}</textarea>
-          <div class="np-foot"><span>${c.by ? `<b>${esc(c.by)}</b> · ` : ''}${esc(fmtDate(c.at))}</span><button class="btn small ghost np-resolve" title="Remove the comment and keep the words">Resolve</button></div>
+          <div class="np-foot"><span>${c.by ? `<b>${esc(c.by)}</b> · ` : ''}${esc(fmtDate(c.at))}</span><button class="btn small ghost np-resolve" title="${quoteOf(c) ? 'Remove the comment and keep the words' : 'Remove this comment'}">${quoteOf(c) ? 'Resolve' : 'Remove'}</button></div>
         </div>`).join('') : '<p class="np-empty">Select some words and press <b>Ctrl+Alt+M</b> (or right-click → Add comment). Comments are notes to yourself and never appear in exports.</p>'}
       <div class="np-sec"><span>Footnotes</span><b>${fs.length}</b><button class="btn small ghost" id="np-add-f" title="Insert a footnote where the cursor is (Ctrl+Alt+F)">+ Footnote</button></div>
       ${fs.length ? fs.map(f => `<div class="np-card fn" data-fid="${f.id}">
@@ -176,26 +177,33 @@ window.UnwipNotes = (function () {
     $$('.np-card[data-cid]', list).forEach(card => {
       const id = card.dataset.cid;
       const ta = $('textarea', card);
-      // "#word" then space turns into the tag; Backspace straight after the tag turns it back into text
+      // "#word" then a space or Enter turns into a tag, and so does each "#word" after it ("#fix #wording …", beta 6 Dec);
+      // Backspace straight after the tags turns the last one back into text; × on a chip takes that tag off
+      const tagsOf = () => (card.dataset.tags || '').split(' ').filter(Boolean);
+      const setTags = ts => { card.dataset.tags = ts.join(' '); card.style.setProperty('--tc', ts[0] && T() ? T().colour(ts[0]) : '#e0b33a'); $('.np-tagline', card).innerHTML = chipsHTML(ts); };
+      const save = () => setNote(id, T() ? T().join(tagsOf(), ta.value) : ta.value);
+      const lift = (force) => {
+        if (!T()) return false;
+        const p = T().parse(ta.value);
+        if (!p.tags.length || (!force && ta.selectionStart < ta.value.length - p.rest.length)) return false;
+        const ts = [...new Set([...tagsOf(), ...p.tags])];
+        T().ensure(...p.tags); ta.value = p.rest; ta.setSelectionRange(0, 0); setTags(ts); return true;
+      };
       ta.addEventListener('input', e => {
-        let tag = card.dataset.tag || '';
-        if (!tag && T() && (e.inputType === 'insertText' && e.data === ' ' || e.inputType === 'insertFromPaste')) {
-          const p = T().parse(ta.value);
-          if (p.tag && (e.inputType === 'insertFromPaste' || ta.selectionStart === ta.value.length - p.rest.length)) {
-            tag = p.tag; T().ensure(tag); ta.value = p.rest; ta.setSelectionRange(0, 0);
-            card.dataset.tag = tag; card.style.setProperty('--tc', T().colour(tag)); $('.np-tagline', card).innerHTML = T().chipHTML(tag);
-          }
-        }
-        setNote(id, T() ? T().join(tag, ta.value) : ta.value);
+        if (e.inputType === 'insertText' && /\s/.test(e.data || '') || e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') lift(false);
+        else if (e.inputType === 'insertFromPaste') lift(true);
+        save();
       });
+      // "#wording" left on its own when you click away still becomes a tag
+      ta.addEventListener('blur', () => { if (/^#[\p{L}\p{N}_-]{1,40}$/u.test(ta.value.trim()) || /^#[\p{L}\p{N}_-]{1,40}\s/u.test(ta.value)) { if (lift(true)) save(); } });
       ta.addEventListener('keydown', e => {
-        const tag = card.dataset.tag;
-        if (e.key !== 'Backspace' || !tag || ta.selectionStart !== 0 || ta.selectionEnd !== 0) return;
+        const ts = tagsOf();
+        if (e.key !== 'Backspace' || !ts.length || ta.selectionStart !== 0 || ta.selectionEnd !== 0) return;
         e.preventDefault();
-        const rest = ta.value; ta.value = '#' + tag + (rest ? ' ' + rest : ''); ta.setSelectionRange(tag.length + 1, tag.length + 1);
-        card.dataset.tag = ''; card.style.setProperty('--tc', '#e0b33a'); $('.np-tagline', card).innerHTML = '';
-        setNote(id, ta.value);
+        const last = ts.pop(), rest = ta.value; ta.value = '#' + last + (rest ? ' ' + rest : ''); ta.setSelectionRange(last.length + 1, last.length + 1);
+        setTags(ts); save();
       });
+      card.addEventListener('click', e => { const x = e.target.closest('.ct-x'); if (!x) return; setTags(tagsOf().filter(k => k !== x.dataset.x)); save(); updateTagRow(); });
       $('.np-resolve', card).onclick = () => resolve(id);
       card.addEventListener('mousedown', e => { if (!e.target.closest('button')) { activate(id); reveal(`span.cmt[data-cid="${id}"]`); } });
     });
@@ -212,6 +220,17 @@ window.UnwipNotes = (function () {
     $('#np-add-f', list).onclick = addFootnote;
     if (focusSel) { const t = list.querySelector(focusSel); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
   }
+  // a comment's tags, each with an × to take it off this comment
+  const chipsHTML = ts => !T() ? '' : (ts || []).map(k => `<span class="ct-chipx">${T().chipHTML(k)}<button type="button" class="ct-x" data-x="${esc(k)}" title="Take #${esc(k)} off this comment" aria-label="Take #${esc(k)} off this comment">×</button></span>`).join('');
+  // the row of tags above the cards, redrawn on its own (so the comment being typed keeps its place)
+  function updateTagRow() {
+    if (scope !== 'chapter' || !T()) return;
+    const cs = comments().map(c => ({ ...c, ...T().parse(c.note) }));
+    const old = $('.np-tags', list), html = tagRowHTML(cs);
+    if (old) { if (html) old.outerHTML = html; else old.remove(); }
+    else if (html) { const sec = $('.np-sec', list); if (sec) sec.insertAdjacentHTML('afterend', html); }
+    wireTop();
+  }
   // ---- tags: the This chapter / Whole book switch and the row of tags to show one at a time
   function scopeHTML() {
     return `<div class="np-scope seg-row"><button type="button" class="${scope === 'chapter' ? 'on' : ''}" data-s="chapter">This chapter</button><button type="button" class="${scope === 'book' ? 'on' : ''}" data-s="book">Whole book</button></div>`;
@@ -219,7 +238,7 @@ window.UnwipNotes = (function () {
   function tagRowHTML(cs) {
     if (!T()) return '';
     const n = {}; let none = 0;
-    for (const c of cs) { if (c.tag) n[c.tag] = (n[c.tag] || 0) + 1; else none++; }
+    for (const c of cs) { if (c.tags && c.tags.length) for (const k of c.tags) n[k] = (n[k] || 0) + 1; else none++; }
     const tags = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
     // a tag made on another device whose colour hasn't arrived yet gets one here (prefsync keeps the newest list)
     const known = T().all(), missing = tags.filter(t => !known[t]); if (missing.length) setTimeout(() => T().ensure(...missing), 0);
@@ -229,12 +248,14 @@ window.UnwipNotes = (function () {
       <button type="button" class="np-tag ${filt === null ? 'on' : ''}" data-f="*">All ${cs.length}</button>
       ${tags.map(t => `<span class="np-tag ${filt === t ? 'on' : ''}"><button type="button" class="np-tdot" data-t="${esc(t)}" title="Colour" style="--tc:${T().colour(t)}"></button><button type="button" class="np-tname" data-f="${esc(t)}">${esc(t)} ${n[t]}</button></span>`).join('')}
       ${none ? `<button type="button" class="np-tag ${filt === '' ? 'on' : ''}" data-f="">No tag ${none}</button>` : ''}
+      <button type="button" class="np-tmanage" title="Rename, recolour or delete tags">Manage tags</button>
     </div>`;
   }
   function wireTop() {
     $$('.np-scope button', list).forEach(b => b.onclick = () => { if (scope === b.dataset.s) return; scope = b.dataset.s; filt = null; book = null; render(); });
     $$('[data-f]', list).forEach(b => b.onclick = () => { filt = b.dataset.f === '*' ? null : b.dataset.f; render(); });
     $$('.np-tdot', list).forEach(b => b.onclick = () => T().picker(b.closest('.np-tags'), b.dataset.t, render));
+    $$('.np-tmanage', list).forEach(b => b.onclick = () => T().openSettings().then(render));
   }
   // every comment in the book, chapter by chapter; click one to go there
   async function renderBook() {
@@ -250,12 +271,12 @@ window.UnwipNotes = (function () {
     if (S.docId && !live.some(g => g.doc.id === S.docId)) { const cs = comments(); if (cs.length) { const d = U.findNode(S.docId); if (d) live.push({ doc: d.node, comments: cs.map(c => ({ id: c.id, note: c.note, text: quoteOf(c), ...T().parse(c.note) })) }); } }
     const allCs = live.flatMap(g => g.comments);
     const top = scopeHTML() + `<div class="np-sec"><span>Comments</span><b>${allCs.length}</b></div>` + tagRowHTML(allCs);
-    const groups = live.map(g => ({ doc: g.doc, cs: g.comments.filter(c => filt === null || c.tag === filt) })).filter(g => g.cs.length);
+    const groups = live.map(g => ({ doc: g.doc, cs: g.comments.filter(c => filt === null || (filt === '' ? !c.tags.length : c.tags.includes(filt))) })).filter(g => g.cs.length);
     const cut = t => t.length > 90 ? t.slice(0, 88) + '…' : t;
     list.innerHTML = top + (groups.length ? groups.map(g => `<div class="np-grp">${esc(g.doc.title || 'Untitled')} · ${g.cs.length}</div>` + g.cs.map(c =>
       `<button type="button" class="np-card np-go" data-cid="${esc(c.id)}" data-doc="${esc(g.doc.id)}" style="--tc:${c.tag ? T().colour(c.tag) : '#e0b33a'}">
         <div class="np-quote">“${esc(cut(c.text))}”</div>
-        ${c.tag ? `<div class="np-tagline">${T().chipHTML(c.tag)}</div>` : ''}
+        ${c.tags.length ? `<div class="np-tagline">${c.tags.map(k => T().chipHTML(k)).join('')}</div>` : ''}
         <div class="np-text">${c.rest ? esc(c.rest) : '<i>No note yet</i>'}</div>
       </button>`).join('')).join('') + '<p class="np-empty">Click one to go there. ↑ ↓ go to the next one.</p>'
       : '<p class="np-empty">No comments in this book yet. Select some words and press <b>Ctrl+Alt+M</b>.</p>');
@@ -284,14 +305,20 @@ window.UnwipNotes = (function () {
     if (r.top < w.top + 40 || r.bottom > w.bottom - 40) wrap.scrollTop += r.top - w.top - w.height * 0.35;
     if (el.tagName === 'SUP') { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
   }
-  function activate(id) {
+  function activate(id, show) {
     $$('.np-card.on', list).forEach(c => c.classList.remove('on'));
     if (!hasHL) return;
     CSS.highlights.delete('unwip-cmt-on');
     if (!id) return;
     const ranges = $$(`span.cmt[data-cid="${id}"]`, editor).map(s => { const r = document.createRange(); r.selectNodeContents(s); return r; });
     if (ranges.length) CSS.highlights.set('unwip-cmt-on', new Highlight(...ranges));
-    const card = list.querySelector(`[data-cid="${id}"]`); if (card) { card.classList.add('on'); card.scrollIntoView({ block: 'nearest' }); }
+    const card = list.querySelector(`[data-cid="${id}"]`);
+    if (card) {
+      card.classList.add('on');
+      // clicked in the text (beta, 6 Dec: "not clear whether it's at the top or the bottom"): to the middle, with a flash
+      if (show) { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+      else card.scrollIntoView({ block: 'nearest' });
+    }
   }
   function updateBadge() {
     const n = S.docId ? comments().length + footnotes().length : 0;
@@ -314,8 +341,12 @@ window.UnwipNotes = (function () {
   editor.addEventListener('click', e => {
     const c = e.target.closest('span.cmt'), f = e.target.closest('sup.fn');
     if (f) { open(true); focusCard(`[data-fid="${f.dataset.fid}"] textarea`); return; }
-    if (c && isOpen) activate(c.dataset.cid);
-    else if (isOpen) activate(null);
+    if (c) {
+      // a click on commented words opens the comments (beta, 6 Dec), unless it's a selection being made, or writer mode
+      const sel = getSelection(); if (sel && !sel.isCollapsed) return;
+      if (!isOpen && !document.body.classList.contains('writer')) open(true);
+      if (isOpen) requestAnimationFrame(() => activate(c.dataset.cid, true));
+    } else if (isOpen) activate(null);
   });
 
   // ---- keyboard, menu, toolbar
@@ -331,9 +362,19 @@ window.UnwipNotes = (function () {
   $('#np-close').onclick = () => open(false);
   for (const [id, fn] of [['#btn-comment', addComment], ['#btn-footnote', addFootnote]]) { const b = $(id); if (b) { b.onmousedown = e => e.preventDefault(); b.onclick = fn; } }
 
+  // a comment with a note that went with its deleted words gets a word (beta, 6 Dec: "comment doesn't get deleted/show it
+  // was deleted in any way"); Ctrl+Z brings back the words and the comment together
+  let seen = new Map();
+  const remember = () => { seen = new Map(comments().map(c => [c.id, c.note])); };
+  function noticeGone() {
+    const now = new Set(comments().map(c => c.id));
+    const lost = [...seen].filter(([id, note]) => !now.has(id) && note && note.trim());
+    remember();
+    if (lost.length) U.toast(`${lost.length === 1 ? 'A comment' : lost.length + ' comments'} went with the deleted words. ${UNDO} brings ${lost.length === 1 ? 'it' : 'them'} back.`, '', 6000);
+  }
   let t = null;
-  U.on('input', () => { clearTimeout(t); t = setTimeout(() => { if (isOpen && !(document.activeElement && panel.contains(document.activeElement))) render(); else updateBadge(); }, 500); });
-  U.on('doc', () => { activate(null); render(); });   // in Whole book the list stays; the open chapter is read from the page
+  U.on('input', () => { clearTimeout(t); t = setTimeout(() => { noticeGone(); if (isOpen && !(document.activeElement && panel.contains(document.activeElement))) render(); else updateBadge(); }, 500); });
+  U.on('doc', () => { activate(null); render(); remember(); });   // in Whole book the list stays; the open chapter is read from the page
   U.on('cmttags', w => { if (w && w.rewrote) book = null; if (isOpen) render(); });   // a rename or delete changed other chapters
   U.on('revise', on => { if (on && isOpen) open(false); });
   U.on('leave', () => { if (isOpen) open(false); });

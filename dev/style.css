@@ -4288,3 +4288,30 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .sy-extmenu button span { color: var(--muted); font-size: 11.5px; word-break: break-all; }
 .sy-extmenu .sy-extpick { border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: 4px; }
 .sy-extnote { color: var(--muted); font-size: 11.5px; padding: 4px 9px; }
+
+/* ---- comment tags, beta 6 Dec: several per comment, × to take one off, words deleted, Manage tags */
+.np-tagline { display: flex; flex-wrap: wrap; gap: 4px; }
+.ct-chipx { display: inline-flex; align-items: center; }
+.ct-x { border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; line-height: 1; padding: 0 4px; margin-left: -2px; cursor: pointer; border-radius: 99px; opacity: .55; }
+.ct-x:hover, .ct-x:focus-visible { opacity: 1; color: var(--text); background: color-mix(in srgb, var(--line) 60%, transparent); }
+.np-card.gone { border-style: dashed; }
+.np-gone { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-bottom: 6px; }
+.np-gone span { display: block; font-size: 11.5px; }
+.np-tmanage { border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; padding: 3px 6px; cursor: pointer; margin-left: auto; }
+.np-tmanage:hover { text-decoration: underline; }
+.sp-now { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; min-width: min(400px, calc(100vw - 80px)); box-sizing: border-box; }
+.sp-now .hi-card { padding: 10px 12px; min-width: 0; }
+@media (max-width: 520px) { .sp-now { grid-template-columns: 1fr; } }
+/* Sprint history (beta, 6 Dec: "dead space with cramped text"): the date on one line, numbers only as wide as they
+   need, and the room goes to the chapter and How it went */
+.spr-table td:first-child { white-space: nowrap; }
+.spr-table td:first-child small { display: block; margin-left: 0; }
+.spr-table .n { width: 1%; white-space: nowrap; }
+.spr-table .spr-doc { max-width: 190px; }
+.spr-table .spr-how { min-width: 150px; }
+.spr-table td, .spr-table th { padding-left: 10px; padding-right: 10px; }
+.spr-table td:last-child { width: 1%; }
+.lg-how { margin-top: 14px; font-size: 13px; color: var(--muted); }
+.lg-how summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.lg-howlist { margin: 8px 0 0; padding-left: 18px; line-height: 1.55; }
+.lg-howlist li { margin-bottom: 4px; }

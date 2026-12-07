@@ -2095,11 +2095,15 @@
     refreshToolbar();
     updateStatus();
   });
+  // puts the cursor back where it was, without moving the page (beta, 6 Dec: every Ctrl+K action jumped to the top of
+  // the chapter, because focusing the page scrolled to its start before the cursor went back)
   function restoreRange() {
-    editor.focus();
+    const y = editorWrap.scrollTop;
+    editor.focus({ preventScroll: true });
     if (S.lastRange && editor.contains(S.lastRange.startContainer)) {
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(S.lastRange);
     }
+    if (editorWrap.scrollTop !== y) editorWrap.scrollTop = y;
   }
   function refreshToolbar() {
     if (titleFocused()) {
@@ -3970,7 +3974,7 @@
     const time = `${mm}:${String(ss).padStart(2, '0')}`;
     lbl.textContent = `${time} · ${fmt(words)}${S.sprint.goal ? '/' + fmt(S.sprint.goal) : ''} words`;
     bar.style.width = (100 - left / (S.sprint.minutes * 60000) * 100) + '%';
-    b.classList.add('running'); b.title = 'Sprint running. Click to stop early.';
+    b.classList.add('running'); b.title = 'Sprint running. Click to see how it’s going, or to stop early.';
     document.body.classList.add('sprinting');
     const hit = !!(S.sprint.goal && words >= S.sprint.goal);   // goal reached: the pill (and the Sprint button) go green
     fl.innerHTML = `${hit ? '✓' : I.bolt}<span>${time}</span><b>${fmt(words)}</b>${S.sprint.goal ? `<span>/ ${fmt(S.sprint.goal)}</span>` : '<span>words</span>'}`;
@@ -3992,7 +3996,19 @@
       return;
     }
     if (S.sprint) {
-      if (await confirmBox('Stop sprint?', S.sprintPlan && S.sprintPlan.rounds > 1 ? 'End this sprint (and the rounds after it) now and see your result?' : 'End this sprint now and see your result?', 'End sprint')) endSprint(true, true);
+      // this round so far (beta, 6 Dec: "clicking on the sprint button could show your stats for the current round")
+      const sp = S.sprint, now = Date.now(), left = Math.max(0, sp.end - now), gone = Math.max(1, now - sp.start);
+      const words = Math.max(0, S.sessionTyped - sp.startTyped), wpm = Math.round(words / (gone / 60000));
+      const ahead = Math.round(words + wpm * left / 60000), plan = S.sprintPlan, many = plan && plan.rounds > 1;
+      const before = many ? plan.recs.reduce((n, r) => n + (r.words || 0), 0) : 0;
+      const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+      const v = await modal({ title: many ? `Sprint ${plan.round} of ${plan.rounds}` : 'This sprint so far', body: `<div class="hi-cards sp-now">
+          <div class="hi-card"><b>${fmt(words)}</b><span>words${sp.goal ? `<small>of your ${fmt(sp.goal)} goal${words >= sp.goal ? ' ✓' : ''}</small>` : ''}</span></div>
+          <div class="hi-card"><b>${clock(left)}</b><span>left<small>of ${sp.minutes} minutes</small></span></div>
+          <div class="hi-card"><b>${gone < 60000 ? '–' : wpm}</b><span>words a minute${gone < 60000 ? '<small>after the first minute</small>' : `<small>on pace for about ${fmt(ahead)}</small>`}</span></div>
+        </div>${many && plan.recs.length ? `<p class="hint" style="margin-bottom:0">Earlier rounds: ${fmt(before)} words, so ${fmt(before + words)} in all so far.</p>` : ''}`,
+        buttons: [{ label: many ? 'End the sprints' : 'End sprint', value: 'end', kind: 'ghost' }, { label: 'Keep writing', value: null, kind: 'primary' }] });
+      if (v === 'end' && S.sprint === sp) endSprint(true, true);
       return;
     }
     const last = S.project.stats.sprints.slice(-1)[0];
