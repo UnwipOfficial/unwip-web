@@ -1709,7 +1709,7 @@
       if (S.saveFailing || U_saveFailing()) { back.remove(); toast('Unwip can’t update yet: some writing isn’t saved (the bar at the top says why). It updates once saving works again.', 'warn', 9000); return false; }
       const D = window.UnwipSyncChoice ? window.UnwipSyncChoice.service() : window.UnwipDropbox;   // syncchoice.js: Dropbox for now
       if (api.web && D && D.connected && D.connected()) {
-        say('Syncing with Dropbox…');
+        say(`Syncing with ${D.label || 'Dropbox'}…`);
         const ok = await Promise.race([D.sync({ quiet: true }), new Promise(r => setTimeout(() => r('slow'), 45000))]);
         if (ok !== true) {
           back.remove();

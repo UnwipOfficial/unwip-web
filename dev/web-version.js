@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.31";
-window.UNWIP_LATEST_NOTES = "- Send to Google Docs: Export \u203a Send to Google Docs copies the chapter, then opens a new Google Doc in your browser. Press Ctrl+V (\u2318V on a Mac) there to paste it in, formatting and all. For the whole book: Export \u203a Preview \u203a Google Docs / Word \u203a Send to Google Docs. Fonts Google Docs doesn't have are swapped for the closest one it does. It's also in Ctrl+K and when you right-click a chapter.";
+window.UNWIP_VERSION = "0.48.32";
+window.UNWIP_LATEST_NOTES = "- Unwip Dev only, for testing: Your own server (WebDAV) now syncs your books, the same way Dropbox does: changes go up and come down, a chapter changed on two devices keeps both versions, deleted files go to the server's _Deleted folder (never really deleted), and a book deleted on another device lands in Deleted books. Nextcloud, ownCloud and other WebDAV servers. If the server's Unwip folder goes missing or is emptied, syncing stops and nothing changes on your device.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;
