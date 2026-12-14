@@ -2,8 +2,8 @@
 // Connecting (the setup form, Test connection, the app password kept on this device) and the syncing itself, with the
 // same rules as Dropbox's (see "the syncing" below).
 // Safety: does nothing on a device unless someone sets it up there, never while Dropbox is connected (one service at a
-// time, UnwipSyncChoice.canConnect), only talks to the address it was given, and only over https (127.0.0.1 and
-// localhost are allowed for the checks). The password lives in this device's own storage, never in shared settings,
+// time, UnwipSyncChoice.canConnect), only talks to the address it was given, and only over https (plain http to
+// 127.0.0.1 and localhost only in Unwip Dev, for the checks). The password lives in this device's own storage, never in shared settings,
 // backups, exports or Report a problem.
 window.UnwipServer = (function () {
   'use strict';
@@ -19,7 +19,9 @@ window.UnwipServer = (function () {
   const connected = () => !!load();
 
   // ---------------------------------------------------------------- talking to the server
-  const localTest = h => h === '127.0.0.1' || h === 'localhost';
+  // plain http only to this machine, and only in Unwip Dev (the checks' pretend server); the public app's page rules
+  // block it anyway, so it gets the plain "https only" message instead
+  const localTest = h => !!window.UNWIP_DEV && (h === '127.0.0.1' || h === 'localhost');
   function parseAddress(raw) {
     let s = String(raw || '').trim(); if (!s) return { err: 'address' };
     if (!/^[a-z]+:\/\//i.test(s)) s = 'https://' + s;
@@ -479,10 +481,15 @@ window.UnwipServer = (function () {
       } else delete st.records[k];
     };
     const first = keys.filter(k => /^[^/]+\/project\.json$/.test(k)), rest = keys.filter(k => !/^[^/]+\/project\.json$/.test(k));
-    for (const k of first) await one(k);
-    let next = 0;
-    const worker = async () => { while (next < rest.length) await one(rest[next++]); };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    // anything already brought in is told to the open book straight away, and also when the sync stops part-way (a
+    // lost connection): otherwise its next save puts the older binder or chapter back (stress test, 14 Dec)
+    try {
+      for (const k of first) await one(k);
+      if (touched.size) { tell(touched); touched.clear(); }
+      let next = 0;
+      const worker = async () => { while (next < rest.length) await one(rest[next++]); };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+    } catch (e) { if (touched.size) { tell(touched); touched.clear(); } await persist().catch(() => {}); throw e; }
     st.last = Date.now(); progress = null; news = false; newsBooks = new Set();
     if (!dirty.size) { st.pending = false; st.waiting = []; } else st.waiting = [...new Set([...dirty].map(r => r.split('/')[0]))];
     bookMarks();
@@ -513,6 +520,18 @@ window.UnwipServer = (function () {
       st.records[k] = { rev: R.rev, hash: await sha(b) }; dirty.add(k); running && (running.again = true);
       touched.add(localRel); return;
     }
+    // a book file changed here and on another device: merged where that's safe (stress test, 14 Dec), so a chapter added
+    // here while another device was only typing doesn't drop out of the binder until someone uses Compare
+    if (mine && /^[^/]+\/project\.json$/.test(localRel)) {
+      const now = await FS.read(LOCAL + localRel), here = now != null ? asBytes(now) : mine;
+      const mg = mergeBook(st.records[k], here, b);
+      if (mg) {
+        if (mg.clash) await keepMine(localRel, here, b);   // something else changed both sides: Compare as before
+        await rawWrite(LOCAL + localRel, mg.text);
+        st.records[k] = { rev: R.rev, hash: await sha(b), ...shapeOf(k, b) }; dirty.add(k); running && (running.again = true);
+        touched.add(localRel); return;
+      }
+    }
     if (mine) await keepMine(localRel, mine, b);
     { const dm = /^([^/]+)\/docs\/([\w-]+)\.html$/.exec(localRel);
       if (dm && F.__keepLonger) { try { const here = await FS.read(LOCAL + localRel); const h = here == null ? null : typeof here === 'string' ? here : new TextDecoder().decode(here); if (h != null && F.__shrinks(h, new TextDecoder().decode(b))) await F.__keepLonger(dm[1], dm[2], h, 'Kept before a shorter copy came in from your server'); } catch {} } }
@@ -520,6 +539,62 @@ window.UnwipServer = (function () {
     await rawWrite(LOCAL + localRel, isText(localRel) ? new TextDecoder().decode(b) : b);
     st.records[k] = { rev: R.rev, hash: await sha(b), ...shapeOf(k, b) };
     touched.add(localRel);
+  }
+  // Merging a book file (project.json) changed on both sides. Uses what it looked like at the last sync (the record's
+  // binder shape and extras) to tell who changed what:
+  //   the other side changed only bookkeeping (word counts, where it was reading): this device's file, as is
+  //   otherwise the other side's, plus every binder entry this device added since the last sync (with its contents),
+  //   put back under the same folder after the same entry, or at the end of the manuscript if that folder is gone
+  //   daily word counts: the larger of the two for each day; sprints: both lists
+  // clash: this device also changed something other than adding (a rename, a move, notes, the timeline…), so the
+  // Compare window is still offered. Returns null when it can't tell (no record yet, unreadable file): the old way.
+  function mergeBook(rec, hereBytes, theirBytes) {
+    try {
+      if (!rec || !rec.shape) return null;
+      const ht = new TextDecoder().decode(hereBytes), tt = new TextDecoder().decode(theirBytes);
+      const here = JSON.parse(ht), theirs = JSON.parse(tt);
+      if (!Array.isArray(here.binder) || !Array.isArray(theirs.binder)) return null;
+      const ids = l => { const out = new Set(); const w = ns => (ns || []).forEach(n => { out.add(n.id); w(n.children); }); w(l); return out; };
+      const was = new Set(); const wk = l => (l || []).forEach(n => { was.add(n[0]); if (Array.isArray(n[8])) wk(n[8]); }); wk(JSON.parse(rec.shape)[1]);   // the entries at the last sync
+      const theirsQuiet = binderShape(tt) === rec.shape && extrasOf(tt) === rec.extra;
+      let out, added = 0;
+      if (theirsQuiet) out = here;
+      else {
+        out = JSON.parse(tt); const have = ids(out.binder);
+        const find = (ns, id) => { for (const n of ns || []) { if (n.id === id) return n; const f = find(n.children, id); if (f) return f; } return null; };
+        const strip = n => { n.children = (n.children || []).filter(c => !have.has(c.id)).map(strip); return n; };   // its contents that the other side already has stay where they are
+        const graft = (list, parentId) => list.forEach((n, i) => {
+          if (n.id && !have.has(n.id) && !was.has(n.id)) {
+            const copy = strip(JSON.parse(JSON.stringify(n))); if (!n.children) delete copy.children;
+            const par = parentId ? find(out.binder, parentId) : null;
+            let into, at;
+            if (!parentId || par) {   // its folder (or the top level) is still there: after the same entry, or first if it was first
+              into = par ? (par.children = par.children || []) : out.binder;
+              const prev = i > 0 ? into.findIndex(x => x.id === list[i - 1].id) : -1;
+              at = i === 0 ? 0 : prev >= 0 ? prev + 1 : into.length;
+            } else {   // its folder went on the other device: the end of the manuscript, so it's never out of sight
+              const ms = out.binder.find(r => r.kind === 'manuscript') || out.binder[0];
+              into = ms ? (ms.children = ms.children || []) : out.binder; at = into.length;
+            }
+            into.splice(at, 0, copy);
+            ids([copy]).forEach(x => have.add(x)); added++;
+          } else if (n.children) graft(n.children, n.id);
+        });
+        graft(here.binder, null);
+      }
+      // writing stats from both devices
+      const hs = here.stats || {}, ts = theirs.stats || {};
+      if (hs.days || ts.days) { out.stats = out.stats || {}; const days = { ...(ts.days || {}) }; for (const [d, v] of Object.entries(hs.days || {})) days[d] = Math.max(days[d] || 0, v || 0); out.stats.days = days; }
+      if (hs.sprints || ts.sprints) { const seen = new Set(), all = []; for (const s of [...(ts.sprints || []), ...(hs.sprints || [])]) { const j = JSON.stringify(s); if (!seen.has(j)) { seen.add(j); all.push(s); } } out.stats = out.stats || {}; out.stats.sprints = all; }
+      // did this device change more than adding entries?
+      let clash = false;
+      if (!theirsQuiet) {
+        const mineOnly = JSON.parse(ht); const drop = ns => (ns || []).filter(n => was.has(n.id)).map(n => { if (n.children) n.children = drop(n.children); return n; });
+        mineOnly.binder = drop(mineOnly.binder);
+        clash = binderShape(JSON.stringify(mineOnly)) !== rec.shape || extrasOf(ht) !== rec.extra;
+      }
+      return { text: JSON.stringify(out), clash, added };
+    } catch { return null; }
   }
   async function keepMine(rel, bytes, theirs) {
     const bm = /^_build\/items\/([\w-]+)\.json$/i.exec(rel);
@@ -923,10 +998,9 @@ window.UnwipServer = (function () {
     card.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => act[b.dataset.sv] && act[b.dataset.sv]());
     const ac = card.querySelector('#sv-auto'); if (ac) ac.onchange = async () => { st.auto = ac.checked; await persist(); if (st.auto) sync(); else check(); render(); };
   }
-  // "Other ways to sync", below Dropbox (Unwip Dev only until the syncing itself is built)
+  // "Other ways to sync", below Dropbox
   function fillOthers(host) {
     if (!host) return;
-    if (!window.UNWIP_DEV) { host.innerHTML = ''; return; }
     const C = window.UnwipSyncChoice, a = C ? C.active() : null;
     host.innerHTML = `<div class="sv-others"><div class="sv-devs-h">Other ways to sync</div>
       <button class="sv-row${a === 'dropbox' ? ' off' : ''}" type="button" data-sv="nc" ${a === 'server' ? 'disabled' : ''}><span class="sv-ic">☁</span><span><b>Your own server (WebDAV)</b><small>Nextcloud, ownCloud, Synology, rclone and others</small></span><span class="sv-go">${a === 'server' ? 'connected' : '›'}</span></button>
