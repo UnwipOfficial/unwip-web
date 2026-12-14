@@ -39,6 +39,7 @@ window.UnwipCommand = (function () {
     ['Start a writing sprint', 'timer timed session pomodoro', '', click('#btn-sprint'), desk(inProject)],
     ['Spark: ideas to get going', 'stuck writers block blank procrastinating prompts story starters help', '', click('#btn-stuck'), inProject],
     ['Copy for Docs', 'clipboard google docs word paste', 'Ctrl+Shift+C', click('#btn-copy-docs'), needDoc],
+    ['Send to Google Docs', 'gdocs google docs send open new doc drive paste', '', () => U.sendDocToDocs(), needDoc],
     ['Copy for Royal Road', 'royal road rr web serial litrpg blue box system messages tables html paste chapter', '', () => window.UnwipRR && window.UnwipRR.open(), needDoc],
     ['Preview & page counts', 'pages paperback kindle', '', () => U.openPreview(), desk(inProject)],
     ['Export a print-ready PDF', 'paperback print kdp interior', '', () => U.openPreview('paperback'), desk(inProject)],

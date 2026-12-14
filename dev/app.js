@@ -819,7 +819,7 @@
         } });
       }
       items.push({ label: 'Rename', hint: matchMedia('(pointer: coarse)').matches ? '' : 'Double-click', action: () => startRename($(`.tree-row[data-id="${n.id}"]`), n) });
-      if (n.type === 'doc') items.push({ label: 'Copy for Docs', action: () => copyDocForDocs(n.id) });
+      if (n.type === 'doc') items.push({ label: 'Copy for Docs', action: () => copyDocForDocs(n.id) }, { label: 'Send to Google Docs', action: () => sendDocToDocs(n.id) });
       if (n.type === 'doc' && window.UnwipRR) items.push({ label: 'Copy for Royal Road…', action: () => window.UnwipRR.open(n.id) });
       if (n.type === 'doc' && !n.map && window.UnwipSeries && ['characters', 'places', 'items'].concat(S.project.binder.filter(r => r.custom).map(r => r.kind)).includes(root.kind)) {
         if (n.series && S.project.series) items.push({ label: 'Stop sharing with the series…', action: async () => { if (await confirmBox('Stop sharing?', `“${esc(n.title)}” stays in every book, but the copies stop updating each other.`, 'Stop sharing')) window.UnwipSeries.unshare(n); } });
@@ -2656,6 +2656,32 @@
   function headingBlock(tag, text) {
     return { tag, align: null, indent: null, lineHeight: null, runs: [{ text, bold: false, italic: false, underline: false, strike: false, sup: false, sub: false, font: null, size: null, color: null, bg: null }] };
   }
+  // Send to Google Docs (owner, 14 Dec): the same copy as Copy for Docs, with any font Docs doesn't have swapped for its
+  // closest one (you're in the other tab, so the usual warning would go unseen), then a new Google Doc opens (docs.new)
+  // ready to paste into. No sign-in, and Unwip uploads nothing: Google only gets what you paste.
+  const PASTE_KEY = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘V' : 'Ctrl+V';
+  const docsMap = blocks => { const m = {}; for (const p of Fonts.docsCheck(fontsInBlocks(blocks))) if (p.suggestion) m[p.font] = p.suggestion; return m; };
+  function openNewGoogleDoc(what, map) {
+    const swaps = Object.entries(map || {}).map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', ');
+    const msg = `Copied ${what} and opened a new Google Doc. Press ${PASTE_KEY} there to paste it in.${swaps ? ` (Fonts Docs doesn’t have were swapped: ${swaps}.)` : ''}`;
+    const w = window.open('https://docs.new', '_blank');
+    if (w) { try { w.opener = null; } catch {} }
+    // the web version can be stopped by the browser's pop-up blocker: then a button opens it instead (the PC opens it in
+    // your browser and always says no to the window itself, so this is only the web)
+    if (!w && api.web) toastAction(`Copied ${what}. Your browser held back the new tab.`, 'Open Google Docs', () => window.open('https://docs.new', '_blank'), 20000);
+    else toast(msg, '', 9000);
+  }
+  async function sendDocToDocs(id) {
+    id = id || S.docId; if (!id) return;
+    await flushSave();
+    const inMs = rootOf(id).kind === 'manuscript';
+    const f0 = findNode(id), par = f0 && f0.parent;
+    const asChapter = inMs && (!par || par.root || folderHolds(par) === 'chapters');
+    const blocks = await docBlocks(id, asChapter ? titleMode() : 'none');
+    const map = docsMap(blocks), out = Clip.exportFromBlocks(blocks, exportSettings(), { fontMap: map });
+    await api.clipboardWrite(out.html, out.text);
+    openNewGoogleDoc(`"${esc(findNode(id).node.title)}"`, map);
+  }
   async function copyDocForDocs(id) {
     id = id || S.docId; if (!id) return;
     await flushSave();
@@ -3036,7 +3062,7 @@
         o.innerHTML = `<label class="check pv-smf"><input type="checkbox" id="pv-smf" ${PV.smf ? 'checked' : ''}><span>Standard manuscript format <span class="star">★</span></span><small>For agents and publishers. Overrides your Manuscript style.</small></label>` +
           (PV.smf ? sel('pv-smffont', ['Times New Roman', 'Courier New'], PV.smfFont, 'Font') : '') +
           sel('pv-docpage', Object.keys(DOC_PAGES), PV.docPage, 'Paper size', ['A4', 'Letter']);
-        a.innerHTML = `<button class="btn primary" data-a="copy">Copy for Google Docs</button><button class="btn" data-a="docx">Export Word (.docx)</button><button class="btn" data-a="docpdf">Export manuscript PDF</button>`;
+        a.innerHTML = `<button class="btn primary" data-a="send" title="Copies it, then opens a new Google Doc to paste into">Send to Google Docs</button><button class="btn" data-a="copy">Copy for Google Docs</button><button class="btn" data-a="docx">Export Word (.docx)</button><button class="btn" data-a="docpdf">Export manuscript PDF</button>`;
         note.textContent = PV.smf
           ? `Standard manuscript format: ${PV.smfFont} 12 pt throughout (the file names the standard font, which every agent’s computer has), double-spaced, every paragraph indented half an inch, chapters starting a third of the way down a new page, # for scene breaks. The PDF adds your surname, the title and the page number at the top right. US agents usually want Letter paper; UK and Australian agents A4.`
           : 'Uses your Manuscript style (font, spacing, indents) on standard pages with 1 inch margins, like a fresh Google Doc or Word file.';
@@ -3185,6 +3211,11 @@
         const p = await api.exportBinary(bytes, name, 'epub', 'EPUB e-book');
         if (p) window.UnwipStart && window.UnwipStart.done('export');
         if (p) toast(`EPUB saved with ${chapters} chapter${chapters === 1 ? '' : 's'}.${settings.author ? '' : ' Tip: add your author name in Settings.'}`, '', 6000);
+      } else if (kind === 'send') {
+        const map = docsMap(PV.blocks);
+        const out = Clip.exportFromBlocks(PV.blocks, PV.smf ? smfStyle() : exportSettings(), { pageBreaks: true, plainRuns: PV.smf, fontMap: map });
+        await api.clipboardWrite(out.html, out.text);
+        openNewGoogleDoc(PV.scope === 'doc' ? 'the chapter' : 'the book', map);
       } else if (kind === 'copy') {
         const out = Clip.exportFromBlocks(PV.blocks, PV.smf ? smfStyle() : exportSettings(), { pageBreaks: true, plainRuns: PV.smf });
         await api.clipboardWrite(out.html, out.text);
@@ -3219,6 +3250,7 @@
     const groups = [
       ['Copy and paste', [
         ['copy', 'Copy for Docs', 'This chapter, ready to paste into Google Docs or Word.', 'Ctrl+Shift+C', () => copyDocForDocs()],
+        ['copy', 'Send to Google Docs', 'This chapter, copied, and a new Google Doc opened to paste it into. For the whole book: Preview › Google Docs / Word.', '', () => sendDocToDocs()],
         ['boxes', 'Copy for Royal Road…', 'This chapter, with [system messages] as boxes Royal Road keeps.', '', () => window.UnwipRR && window.UnwipRR.open()]]],
       ['Check it', [
         ['preview', 'Preview & page counts', 'See it as a paperback, Kindle or Word page. Choose the whole book or this chapter there.', '', () => openPreview()]]],
@@ -5111,7 +5143,7 @@
   })();
 
   // test hooks (used by the automated checks, harmless otherwise)
-  window.__unwip = { renameBook, safeRestart, weekSoFar, fmtToggle, fmtShown, startRename, typewriterActive, moveNodeTo, moveToTrash, moveToDialog, moveOut, navGo, navState: () => ({ back: NAV.back.map(x => x.id), fwd: NAV.fwd.map(x => x.id), show: NAV.show }), goneCheck, setGoneGap: ms => { goneGap = ms; },
+  window.__unwip = { sendDocToDocs, renameBook, safeRestart, weekSoFar, fmtToggle, fmtShown, startRename, typewriterActive, moveNodeTo, moveToTrash, moveToDialog, moveOut, navGo, navState: () => ({ back: NAV.back.map(x => x.id), fwd: NAV.fwd.map(x => x.id), show: NAV.show }), goneCheck, setGoneGap: ms => { goneGap = ms; },
     editStatuses: () => editStatuses(), folderWords, iconHTML, newTitleFor, statusColor, statusName, statusOptions,   // for corkboard.js
     newEventFrom: seed => editEvent(null, seed), deleteBook: p => deleteBook(p), pageTemplate: root => sheetFor(root) ? sheetTemplate(root) : '<p><br></p>',
     get saveFailing() { return !!troubleRetry; }, pasteContent,
