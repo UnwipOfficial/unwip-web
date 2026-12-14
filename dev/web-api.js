@@ -33,7 +33,7 @@
   const FS = {
     read: p => tx('readonly', s => s.get(p)).then(v => v === undefined ? null : v),
     async text(p) { const v = await FS.read(p); return v == null ? null : typeof v === 'string' ? v : new TextDecoder().decode(v); },
-    async json(p, fallback) { try { const t = await FS.text(p); return t == null ? fallback : JSON.parse(t); } catch { return fallback; } },
+    async json(p, fallback) { try { const t = await FS.text(p); return t == null ? fallback : JSON.parse(String(t).replace(/^\uFEFF/, '')); } catch { return fallback; } },
     write: (p, data) => tx('readwrite', s => s.put(data, p)),
     remove: p => tx('readwrite', s => s.delete(p)),
     keys: prefix => tx('readonly', s => s.getAllKeys(IDBKeyRange.bound(prefix, prefix + '￿'))),
@@ -167,15 +167,20 @@
   }
 
   // ------------------------------------------------------------------ projects
-  async function uniqueSlug(title) { const base = slugify(title); let slug = base, n = 2; while (await FS.exists(`${pdir(slug)}/project.json`)) slug = `${base} (${n++})`; return slug; }
+  // names that differ only in capitals are one folder in Dropbox, so they count as taken (stress test, 15 Dec)
+  async function uniqueSlug(title) { const base = slugify(title); let taken = new Set(); try { taken = new Set((await FS.list(LIB)).dirs.map(x => x.toLowerCase())); } catch {} let slug = base, n = 2; while (await FS.exists(`${pdir(slug)}/project.json`) || taken.has(slug.toLowerCase())) slug = `${base} (${n++})`; return slug; }
   async function listProjects() {
     const out = [];
     for (const d of (await FS.list(LIB)).dirs) {
       if (d.startsWith('_')) continue;
-      const p = await FS.json(`${LIB}/${d}/project.json`, null); if (!p) continue;
-      const recent = []; (function walk(l) { for (const n of l || []) { if (n.type === 'doc' && n.mod && !n.map) recent.push({ id: n.id, title: n.title, mod: n.mod, dev: n.dev || '', devId: n.devId || '' }); if (n.children) walk(n.children); } })(p.binder);
+      // one damaged book file never hides the others (stress test, 15 Dec); one that's there but can't be read is listed
+      // as damaged, so opening it offers Backups. A folder with no book file yet (still arriving) is skipped as before
+      const t = await FS.text(`${LIB}/${d}/project.json`).catch(() => null); if (t == null) continue;
+      let p = null; try { p = JSON.parse(String(t).replace(/^\uFEFF/, '')); } catch {}
+      const damaged = !p || typeof p !== 'object'; if (damaged) p = {};
+      const recent = []; try { (function walk(l) { for (const n of Array.isArray(l) ? l : []) { if (!n || typeof n !== 'object') continue; if (n.type === 'doc' && n.mod && !n.map) recent.push({ id: n.id, title: n.title, mod: n.mod, dev: n.dev || '', devId: n.devId || '' }); if (n.children) walk(n.children); } })(p.binder); } catch {}
       recent.sort((a, b) => b.mod - a.mod);
-      out.push({ slug: d, title: p.title || d, words: p.totalWords || 0, modified: p.modified || 0, dev: p.lastDevice || '', devId: p.lastDeviceId || '', sorting: (p.importSort && p.importSort.step) || '', sortingAt: (p.importSort && p.importSort.at) || 0, recent: recent.slice(0, 3), days: (p.statsVersion === 2 && p.stats && p.stats.days) || {}, goals: p.goals || {}, hours: (p.stats && p.stats.hours) || {}, mins: (p.stats && p.stats.mins) || {}, series: p.series || '', seriesNo: +p.seriesNo || 0, sprints: (p.stats && p.stats.sprints) || [] });
+      out.push({ ...(damaged ? { damaged: true } : {}), slug: d, title: p.title || d, words: p.totalWords || 0, modified: p.modified || 0, dev: p.lastDevice || '', devId: p.lastDeviceId || '', sorting: (p.importSort && p.importSort.step) || '', sortingAt: (p.importSort && p.importSort.at) || 0, recent: recent.slice(0, 3), days: (p.statsVersion === 2 && p.stats && p.stats.days) || {}, goals: p.goals || {}, hours: (p.stats && p.stats.hours) || {}, mins: (p.stats && p.stats.mins) || {}, series: p.series || '', seriesNo: +p.seriesNo || 0, sprints: (p.stats && p.stats.sprints) || [] });
     }
     return out.sort((a, b) => b.modified - a.modified);
   }
@@ -336,7 +341,7 @@
       await FS.write(`${pdir(slug)}/project.json`, JSON.stringify({ ...template, title, created: Date.now(), modified: Date.now() }, null, 2));
       return slug;
     },
-    async openProject(slug) { const t = await FS.text(`${pdir(slug)}/project.json`); let p = null; try { p = JSON.parse(t); } catch {} if (!p) throw new Error('Could not open the book'); seen.set(`${pdir(slug)}/project.json`, t); return p; },
+    async openProject(slug) { const t = await FS.text(`${pdir(slug)}/project.json`); let p = null; try { p = JSON.parse(String(t).replace(/^\uFEFF/, '')); } catch {} if (!p && t != null) throw new Error('BOOK_DAMAGED'); if (!p) throw new Error('Could not open the book'); seen.set(`${pdir(slug)}/project.json`, t); return p; },
     async saveProjectMeta(slug, project) {
       // never save over a project a newer Unwip stored in a way this one doesn't know (main.js does the same)
       const onDisk = await FS.json(`${pdir(slug)}/project.json`, null);

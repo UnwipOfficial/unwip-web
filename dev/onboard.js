@@ -13,7 +13,7 @@ window.UnwipIntro = (function () {
       name: 'Scrivener', icon: '📚', blurb: 'Binder, corkboard, compile',
       layout: 'desk', structure: 'scenes', font: 'Times New Roman', para: 'book',
       map: [['Binder', 'Binder (left side)'], ['Corkboard & Outliner', 'Detail level › Corkboard and Outline'], ['Labels & Status', 'Status (right-click a document)'],
-        ['Compile', 'Export (PDF, e-book, Word)'], ['Snapshots', 'Snapshots (camera button)'], ['Composition mode', 'Writer mode'], ['Book targets', 'Goals & sprints']],
+        ['Compile', 'Export (PDF, e-book, Word)'], ['Snapshots', 'Snapshots (clock button)'], ['Composition mode', 'Writer mode'], ['Book targets', 'Goals & sprints']],
       tip: 'Your Scrivener projects can come straight across, with folders, synopses, labels, icons and pictures.'
     },
     docs: {

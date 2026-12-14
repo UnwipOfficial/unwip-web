@@ -245,7 +245,7 @@
         ${pace ? `<div class="pc-pace">${esc(pace)}</div>` : ''}
         ${p.elsewhere ? `<div class="pc-elsewhere" title="Another device changed this book since this ${esc(window.folio.__device || 'device')} last synced. Opening it brings the changes in first.">⚠ Changed on another device</div>` : ''}
         ${p.unsynced ? `<div class="pc-unsynced" title="This book has changes on this ${esc(p.unsynced)} that aren’t in Dropbox yet. Press Sync to send them.">● Not synced yet</div>` : ''}
-        <div class="pc-meta">${fmt(p.words)}${goal ? ' / ' + fmt(goal) : ''} words · ${when}${p.dev && !isMine(p.dev, p.devId) ? ` · on ${esc(p.dev)}` : ''}</div><button class="icon-btn small pc-more" title="More">${I.dots}</button>`;
+        <div class="pc-meta">${p.damaged ? 'Book file damaged: open for Backups' : `${fmt(p.words)}${goal ? ' / ' + fmt(goal) : ''} words · ${when}`}${p.dev && !isMine(p.dev, p.devId) ? ` · on ${esc(p.dev)}` : ''}</div><button class="icon-btn small pc-more" title="More">${I.dots}</button>`;
       card.onclick = e => { if (!e.target.closest('.pc-more')) openBook(p); };
       $('.pc-more', card).onclick = e => {
         e.stopPropagation();
@@ -268,7 +268,16 @@
   // a book that's gone since the list was drawn (deleted or moved on another device): say so and redraw
   async function openBook(p) {
     try { await openProject(p.slug); }
-    catch (e) { toast(`“${esc(p.title)}” isn’t here any more. It may have been deleted or moved on another device (look in Deleted books).`, 'warn', 8000); showLibrary(); }
+    catch (e) {
+      // stress test, 15 Dec: a book whose file is damaged (cut off, empty) was said to be deleted. Its words are still
+      // there, and Backups has its book file from before
+      if (/BOOK_DAMAGED/.test(String(e && e.message || e))) {
+        const go = await modal({ title: 'This book’s file is damaged', body: `<p>Unwip couldn’t read the book file of “${esc(p.title)}”. Your chapters are still there.</p><p>Backups has copies of this book from before. Restore one as a copy, check it, then delete the damaged book.</p>`, buttons: [{ label: 'Not now', value: false }, { label: 'Open Backups', value: true, kind: 'primary' }] });
+        if (go && window.UnwipSync) window.UnwipSync.backupsDialog(p.slug, p.title);
+        return false;
+      }
+      toast(`“${esc(p.title)}” isn’t here any more. It may have been deleted or moved on another device (look in Deleted books).`, 'warn', 8000); showLibrary();
+    }
   }
   // ---- deleting a book: it goes to Deleted books (on this screen), where it can be restored
   // renaming a book from the main screen (beta, 28 Oct: there was no way to). The name changes everywhere in Unwip and
@@ -519,6 +528,9 @@
   // ever lost one, put it back rather than failing.
   function repairRoots(project) {
     project.binder = Array.isArray(project.binder) ? project.binder : [];
+    // stress test, 15 Dec: an empty slot in a chapter list (a half-synced or hand-edited file) broke everything that
+    // walks the binder. Empty slots and entries that aren't entries go; a children list that isn't a list becomes one
+    (function tidy(list) { for (let i = list.length - 1; i >= 0; i--) { const n = list[i]; if (!n || typeof n !== 'object' || Array.isArray(n)) { list.splice(i, 1); continue; } if (n.children != null && !Array.isArray(n.children)) n.children = []; if (n.children) tidy(n.children); } })(project.binder);
     for (const kind of ['manuscript', 'trash']) {
       let r = project.binder.find(n => n.root && n.kind === kind);
       if (!r) {
@@ -1512,6 +1524,10 @@
     if (on) { editor.innerHTML = ''; updateStatus(); if (window.CSS && CSS.highlights) clearRvHighlights(); }
   }
 
+  const html_has_words = h => /\S/.test(String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\u00a0/g, ' '));
+  function emptyChapterWarn(node) {
+    toastAction(`“${esc(node.title || 'This chapter')}” opened empty, but it had about ${(node.words || 0).toLocaleString()} words. Its file may have been emptied by a sync. Earlier versions are in Snapshots and in the book’s Backups.`, 'Snapshots', () => { const b = $('#btn-snap') || $('#snap-count'); if (b) b.click(); }, 20000);
+  }
   async function openDoc(id, opts = {}) {
     await flushSave();
     const f = findNode(id); if (!f) return;
@@ -1539,6 +1555,9 @@
     showEmpty(false);
     editor.innerHTML = html || '<p><br></p>';
     S.docLoading = null;
+    // stress test, 15 Dec: a chapter whose file was emptied or lost (a bad sync) opened blank with no word, and typing
+    // then saved the blank version. If the binder says it had words, say so and point to Snapshots and Backups
+    if (kept == null && !html_has_words(html) && (f.node.words || 0) >= 20 && rootOf(id).kind !== 'trash') emptyChapterWarn(f.node);
     // words pasted before the 3 Nov fix still carry the page's copied styles: they come off as the chapter opens
     // (and the chapter is saved so), and spans left with nothing go
     if (scrubLeakedStyles()) { for (const sp of $$('span', editor)) if (!sp.getAttribute('style') && !sp.className) sp.replaceWith(...sp.childNodes); S.dirty = true; }

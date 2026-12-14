@@ -38,7 +38,7 @@ window.UnwipStart = (function () {
     if (st.startedHidden) { if (card) card.remove(); return; }
     if (await syncOn()) { if (!flags().sync) done('sync'); }
     const PHONE = { sync: 'Connect Dropbox with the button at the top, so a copy is always in your own Dropbox.', snapshot: 'Saves a copy of a chapter before a big rewrite. In a chapter: More (…) › Snapshots.', export: 'A PDF, Word file or e-book: tap the magnifying glass at the bottom and type “export”.' };
-    const items = ITEMS.filter(([k]) => !(k === 'detailed' && phone())).map(([k, t, d]) => [k, t, (api.web && touch() && PHONE[k]) || d]);
+    const items = ITEMS.filter(([k]) => !(k === 'detailed' && phone())).map(([k, t, d]) => [k, t, (api.web && (touch() || k === 'sync') && PHONE[k]) || d]);   // the web app on a computer has Dropbox's button too, not OneDrive
     const f = flags(), left = items.filter(([k]) => !f[k]);
     if (!left.length) { if (card) card.remove(); return; }   // all done: step aside
     if (!card) { card = document.createElement('section'); card.id = 'gs-card'; card.className = 'gs-card'; const dash = document.getElementById('dash'); dash ? dash.after(card) : home.prepend(card); }
