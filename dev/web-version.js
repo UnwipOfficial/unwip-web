@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.35";
-window.UNWIP_LATEST_NOTES = "# 0.48.35\n\n- Groundwork for the App Store version, switched off: a 30-day free trial, and after it, books that stay readable, exportable and synced while only writing pauses. Nothing changes in this version for anyone.\n- Licence keys can now be Founder keys, as well as beta tester and purchased keys.\n- If writing is ever paused (a licence that has run out), Find and Ctrl+K still work, and New, New book, Import and Replace all now say why instead of adding anything.";
+window.UNWIP_VERSION = "0.48.36";
+window.UNWIP_LATEST_NOTES = "# 0.48.36\n\n- Dropbox: if the connection drops part-way through a sync, the open book now picks up what had already come in. Before, a chapter added on another device could drop out of the chapter list when this device saved next (its words were kept, but out of sight), and a chapter changed elsewhere didn't show until the next sync.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

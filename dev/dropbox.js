@@ -306,10 +306,16 @@ window.UnwipDropbox = (function () {
     // the rest go a few at a time. One at a time, a big book on a phone took minutes: each file is its own trip to
     // Dropbox. Four at once is well inside what Dropbox allows, and a "slow down" from Dropbox is waited out as before.
     const first = keys.filter(k => /^[^/]+\/project\.json$/.test(k)), rest = keys.filter(k => !/^[^/]+\/project\.json$/.test(k));
-    for (const k of first) await one(k);
-    let next = 0;
-    const worker = async () => { while (next < rest.length) await one(rest[next++]); };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    // what's already been brought in is told to the open book straight away, and also if the sync stops part-way (a
+    // lost connection): otherwise the book's next save put the older binder or chapter back (owner-approved, 15 Dec;
+    // tests/sync/dbxcuttell.py). Nothing else here changes.
+    try {
+      for (const k of first) await one(k);
+      if (touched.size) { tell(touched); touched.clear(); }
+      let next = 0;
+      const worker = async () => { while (next < rest.length) await one(rest[next++]); };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+    } catch (e) { if (touched.size) { tell(touched); touched.clear(); } throw e; }
     st.last = Date.now(); progress = null; news = false; newsBooks = new Set();
     if (!dirty.size) { st.pending = false; st.waiting = []; } else st.waiting = [...new Set([...dirty].map(r => r.split('/')[0]))];
     bookMarks();
