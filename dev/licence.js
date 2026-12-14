@@ -10,16 +10,29 @@
 //   - from WARN_DAYS before it, a polite notice you can dismiss (it comes back once a week)
 //   - after it, without a valid key: everything still opens, reads and exports. Only new writing is paused.
 //   - with a valid key: no change at all.
+//
+// The App Store version (docs/IOS-PLAN.md, A1): UNWIP_STORE. Off everywhere until the iOS app sets it, so nothing here
+// changes for anyone yet. When on: a 30-day trial, then the same "read and export only" pause until Unwip is unlocked
+// by a key, an account licence or an Apple purchase (`addSource`: account.js and the native app plug in there).
+// The pause only ever turns away the person's own typing and the buttons that add writing. It never blocks a save the
+// app makes itself (sync bringing in other devices' work, conflicted copies kept safe, backups): those must always go
+// through, so a gap in the lock can only ever let someone type, never lose work.
 window.UnwipLicence = (function () {
   'use strict';
   const U = window.__unwip; if (!U) return null;
   const { esc, S } = U;
   const api = window.folio;
 
-  const PUBLIC_KEY = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdFXi5d709HucCQboSxLrNvVr0DyzY6oOQ9CmrC0B+3Zy07/Fe7BMBwVnlT/Bl1Xc5wRzUchJ54rDZltAtZTJ+A==';
+  let PUBLIC_KEY = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdFXi5d709HucCQboSxLrNvVr0DyzY6oOQ9CmrC0B+3Zy07/Fe7BMBwVnlT/Bl1Xc5wRzUchJ54rDZltAtZTJ+A==';
   const BETA_ENDS = null;          // e.g. '2027-03-01'. null = no end date yet (nothing is ever paused)
   const WARN_DAYS = 28;
-  const KINDS = { 1: 'Beta tester', 2: 'Purchased' };
+  const KINDS = { 1: 'Beta tester', 2: 'Purchased', 3: 'Founder' };
+  // the checks' own key pair (tests/web/licence.py), only ever on a page served from this machine
+  try { if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && window.__UNWIP_LIC_TEST_KEY) PUBLIC_KEY = window.__UNWIP_LIC_TEST_KEY; } catch {}
+  const STORE = !!window.UNWIP_STORE;   // the App Store build (later: Microsoft Store, Android); off everywhere for now
+  const TRIAL_DAYS = 30, TRIAL_SOON = 3;
+  // other ways to be unlocked: each returns { ok, kind, label } or null (account licence, Apple purchase)
+  const sources = [];
 
   // ---- the code itself
   const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -70,13 +83,25 @@ window.UnwipLicence = (function () {
   async function refresh() {
     const k = S.settings && S.settings.licence;
     state = k ? await check(k) : { ok: false, why: 'empty' };
+    if (!state.ok) for (const src of sources) { try { const r = await src(); if (r && r.ok) { state = r; break; } } catch {} }
     apply();
     return state;
   }
+  function addSource(fn) { sources.push(fn); return refresh(); }
   const today = () => new Date().toISOString().slice(0, 10);
   const ended = () => !!BETA_ENDS && today() >= BETA_ENDS;
   const daysLeft = () => BETA_ENDS ? Math.ceil((new Date(BETA_ENDS + 'T00:00:00') - Date.now()) / 864e5) : Infinity;
-  const paused = () => ended() && !state.ok;
+  // the store trial: started on this device (later: Apple's free "30-day Trial" item gives the date)
+  const trialStart = () => { const v = S.settings && S.settings.licTrial; return v ? +new Date(v) : 0; };
+  const trialLeft = () => { const s = trialStart(); return s ? Math.ceil((s + TRIAL_DAYS * 864e5 - Date.now()) / 864e5) : null; };
+  const trialOn = () => STORE && !!trialStart() && trialLeft() > 0;
+  const paused = () => !state.ok && ((ended()) || (STORE && !trialOn()));
+  async function startTrial() {
+    if (!STORE || trialStart()) return;
+    S.settings = await api.setSettings({ licTrial: new Date().toISOString() });
+    apply(); closeWelcome();
+    U.toast(`Your ${TRIAL_DAYS}-day trial has started. Everything is unlocked.`);
+  }
 
   // ---- after the end date without a key: read and export, but no new writing
   function apply() {
@@ -85,19 +110,90 @@ window.UnwipLicence = (function () {
     const ed = U.editor;
     if (ed) { if (on) ed.setAttribute('contenteditable', 'false'); else if (ed.getAttribute('contenteditable') === 'false' && ed.dataset.licLocked) ed.setAttribute('contenteditable', 'true'); if (on) ed.dataset.licLocked = '1'; else delete ed.dataset.licLocked; }
     let bar = document.getElementById('lic-bar');
-    if (on && !bar) {
+    const store = STORE && !ended() && trialStart();   // the store trial ended (before a trial starts, the welcome shows instead)
+    if (on && !bar && (!STORE || store || ended())) {
       bar = document.createElement('div'); bar.id = 'lic-bar'; bar.className = 'lic-bar';
-      bar.innerHTML = `<span>The Unwip beta has ended. Your books are all here: you can read them and export everything (Scrivener, Word, Markdown, a full backup). To keep writing, enter a licence key.</span><button class="btn small primary" type="button">Enter licence key…</button>`;
-      bar.querySelector('button').onclick = () => dialog();
+      bar.innerHTML = store
+        ? `<span><b>Your trial has ended.</b> Your books are safe: you can still read, export and sync them. To keep writing, unlock Unwip once for every platform.</span>${unlockButtons()}`
+        : `<span>The Unwip beta has ended. Your books are all here: you can read them and export everything (Scrivener, Word, Markdown, a full backup). To keep writing, enter a licence key.</span><button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>`;
+      wire(bar);
       document.body.appendChild(bar);
     } else if (!on && bar) bar.remove();
+    if (STORE && on && !trialStart()) welcome();
+    trialPill();
+  }
+  // Buy and Sign in come from the native app and account.js when they're there; a key box otherwise
+  const hook = name => (window.UnwipNative && window.UnwipNative[name]) || (window.UnwipAccount && window.UnwipAccount[name]) || null;
+  function unlockButtons() {
+    return (hook('buy') ? `<button class="btn small primary" type="button" data-lic="buy">Buy Unwip</button>` : '')
+      + (hook('signIn') ? `<button class="btn small" type="button" data-lic="signIn">I already bought it · Sign in</button>` : '')
+      + (!hook('buy') && !hook('signIn') ? `<button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>` : '');
+  }
+  function wire(host) {
+    host.querySelectorAll('[data-lic]').forEach(b => b.onclick = async () => {
+      const a = b.dataset.lic;
+      if (a === 'trial') return startTrial();
+      if (a === 'key') return dialog();
+      const fn = hook(a); if (fn) { await fn(); await refresh(); }
+    });
+  }
+  // the first time the store app opens: start the trial, buy, or sign in (canvas "Accounts and the free trial", 1)
+  let welcomeOpen = false;
+  function welcome() {
+    if (welcomeOpen || document.getElementById('lic-welcome')) return;
+    welcomeOpen = true;
+    const w = document.createElement('div'); w.id = 'lic-welcome'; w.className = 'lic-welcome';
+    w.innerHTML = `<div class="lic-w-card" role="dialog" aria-modal="true" aria-labelledby="lic-w-h">
+      <div class="lic-w-logo">unwip</div>
+      <h2 id="lic-w-h">Try everything free for ${TRIAL_DAYS} days</h2>
+      <button class="btn primary" type="button" data-lic="trial">Start ${TRIAL_DAYS}-day trial</button>
+      ${hook('buy') ? '<button class="btn" type="button" data-lic="buy">Buy Unwip</button>' : ''}
+      ${hook('signIn') ? '<button class="btn" type="button" data-lic="signIn">I already bought Unwip · Sign in</button>' : ''}
+      <p class="lic-w-fine">The trial is free. After ${TRIAL_DAYS} days your books stay readable, exportable and synced; writing and editing need Unwip. One purchase unlocks it on every platform.</p>
+      ${hook('restore') ? '<button class="lnk" type="button" data-lic="restore">Restore purchases</button>' : ''}
+    </div>`;
+    wire(w); document.body.appendChild(w);
+  }
+  function closeWelcome() { const w = document.getElementById('lic-welcome'); if (w) w.remove(); welcomeOpen = false; }
+  // the small "23 days left" tag while the trial runs; it opens Buy and Sign in
+  function trialPill() {
+    let p = document.getElementById('lic-trial');
+    const show = STORE && trialOn() && !state.ok;
+    if (!show) { if (p) p.remove(); return; }
+    const n = trialLeft();
+    if (!p) {
+      p = document.createElement('button'); p.id = 'lic-trial'; p.type = 'button'; p.className = 'lic-trial';
+      p.onclick = () => U.modal({ title: 'Your free trial', body: `<p>${n === 1 ? '1 day' : n + ' days'} left. Everything works until then; after it your books stay readable, exportable and synced.</p><div class="lic-acts">${unlockButtons()}</div>`, buttons: [{ label: 'Close', value: false, kind: 'ghost' }], onOpen: back => wire(back) });
+    }
+    p.textContent = n === 1 ? '1 day left' : `${n} days left`;
+    p.classList.toggle('soon', n <= TRIAL_SOON);
+    // wherever is showing: the phone's page header, the phone's chapter-list header, or the status bar on a computer
+    const home = ['.m-phead', '.m-bhead', '#statusbar'].map(s => document.querySelector(s)).find(el => el && el.offsetParent !== null) || document.body;
+    if (p.parentNode !== home) home.appendChild(p);
+    // the last few days: said once a day, when a book opens
+    if (n <= TRIAL_SOON) {
+      let seen = 0; try { seen = +localStorage.getItem('unwip-trial-told') || 0; } catch {}
+      if (Date.now() - seen > 20 * 3600e3) { try { localStorage.setItem('unwip-trial-told', String(Date.now())); } catch {} U.toast(`${n === 1 ? '1 day' : n + ' days'} left in your free trial. Your books stay safe either way.`); }
+    }
   }
   // anything that would change the writing is turned away while paused (exports and copying still work)
-  document.addEventListener('beforeinput', e => { if (paused() && e.target.closest && e.target.closest('[contenteditable], input, textarea') && !e.target.closest('.modal-back, #lic-bar')) { e.preventDefault(); nudge(); } }, true);
+  // Find, Ctrl+K and search boxes are for reading, so they always work; dialogs (Settings, export, sign-in) too
+  const READING = '.modal-back, #lic-bar, #lic-welcome, #findbar, #cmdk-q, input[type=search], input[type=email]';
+  document.addEventListener('beforeinput', e => { if (paused() && e.target.closest && e.target.closest('[contenteditable], input, textarea') && !e.target.closest(READING)) { e.preventDefault(); nudge(); } }, true);
   document.addEventListener('paste', e => { if (paused() && U.editor && U.editor.contains(e.target)) { e.preventDefault(); nudge(); } }, true);
+  document.addEventListener('drop', e => { if (paused() && U.editor && U.editor.contains(e.target)) { e.preventDefault(); nudge(); } }, true);
+  // the buttons that add writing: New (document, folder, map…), New book, Import, Replace all
+  const ADDS = '#btn-new, #btn-new-project, #btn-import, #btn-import2, #sr-replace';
+  document.addEventListener('click', e => { if (paused() && e.target.closest && e.target.closest(ADDS)) { e.preventDefault(); e.stopImmediatePropagation(); nudge(); } }, true);
   let nudged = 0;
-  function nudge() { if (Date.now() - nudged < 4000) return; nudged = Date.now(); U.toastAction('The beta has ended, so new writing is paused. Reading and exporting still work.', 'Enter licence key…', () => dialog(), 8000); }
+  function nudge() {
+    if (Date.now() - nudged < 4000) return; nudged = Date.now();
+    if (STORE && !ended()) { const b = hook('buy'); U.toastAction('Your trial has ended, so writing is paused. Reading, exporting and syncing still work.', b ? 'Buy Unwip' : 'Enter licence key…', async () => { if (b) { await b(); refresh(); } else dialog(); }, 8000); return; }
+    U.toastAction('The beta has ended, so new writing is paused. Reading and exporting still work.', 'Enter licence key…', () => dialog(), 8000);
+  }
   U.on('doc', () => setTimeout(apply, 0));
+  addEventListener('resize', () => { if (document.getElementById('lic-trial')) trialPill(); });
+  document.addEventListener('click', () => { if (document.getElementById('lic-trial')) setTimeout(trialPill, 50); });   // the phone's views swap headers
 
   // ---- the heads-up before the end date
   function maybeWarn() {
@@ -142,5 +238,5 @@ window.UnwipLicence = (function () {
     try { if (!window.UNWIP_VERSION && api.updateState) { const st = await api.updateState(); if (st && st.current) S.settings = Object.assign(S.settings || {}, { _appVersion: st.current }); } } catch {}
     await refresh(); setTimeout(maybeWarn, 8000);
   })();
-  return { check, clean, dialog, refresh, settingsSection, get state() { return state; }, get paused() { return paused(); }, BETA_ENDS, _test: { decode, appMajor } };
+  return { check, clean, dialog, refresh, settingsSection, addSource, nudge, startTrial, get state() { return state; }, get paused() { return paused(); }, get trial() { return STORE ? { started: trialStart() || null, left: trialLeft(), on: trialOn() } : null; }, STORE, TRIAL_DAYS, BETA_ENDS, _test: { decode, appMajor } };
 })();

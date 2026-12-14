@@ -2966,6 +2966,18 @@ body.writer .pf-remind { bottom: 18px; }
 .lic-msg.good, .lic-ok { color: #2f7d4a; }
 .lic-bar { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 12px; max-width: min(760px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 14px; }
 .lic-bar .btn { flex: none; }
+/* the App Store version: the welcome card, the trial tag (licence.js, UNWIP_STORE) */
+.lic-bar .lic-acts, .lic-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.lic-welcome { position: fixed; inset: 0; z-index: 950; display: grid; place-items: center; padding: 20px; background: var(--bg, #f7f5f0); }
+.lic-w-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.lic-w-logo { font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 34px; color: var(--accent, #34528a); }
+.lic-w-card h2 { font-family: var(--serif, Georgia, serif); font-size: 19px; margin: 0 0 6px; }
+.lic-w-card .btn { width: 100%; justify-content: center; min-height: 44px; }
+.lic-w-fine { font-size: 12.5px; line-height: 1.5; color: var(--muted); margin: 4px 0 0; text-align: left; }
+.lic-w-card .lnk { background: none; border: 0; color: var(--accent, #34528a); font: inherit; font-size: 13px; padding: 8px; cursor: pointer; }
+.lic-trial { margin-left: auto; flex: none; font: inherit; font-size: 11.5px; font-weight: 600; border-radius: 99px; padding: 3px 10px; cursor: pointer; background: color-mix(in srgb, #e0a64a 18%, var(--paper)); color: var(--text); border: 1px solid color-mix(in srgb, #e0a64a 45%, var(--line)); }
+.lic-trial.soon { background: color-mix(in srgb, #e0a64a 34%, var(--paper)); }
+@media (max-width: 720px) { .lic-bar { flex-direction: column; align-items: stretch; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); transform: none; max-width: none; } }
 .brand-beta { align-self: center; margin: 0 2px 0 6px; padding: 2px 8px; border-radius: 999px; font: 600 11px/1.4 system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; color: #b4472a; background: rgba(238, 96, 56, .13); }
 .page-sheet { position: absolute; top: 16px; right: 64px; border: 0; background: transparent; color: var(--faint); border-radius: 7px; padding: 5px 8px; cursor: pointer; font-size: 12px; }
 .page-sheet:hover { background: var(--panel-2); color: var(--text); }

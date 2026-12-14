@@ -901,6 +901,7 @@
   // Add a document or folder. By default it goes just below the selected item, at the same level
   // (so a new folder never lands inside another folder unless you ask for "inside").
   async function addNode(type, nearId, inside = false) {
+    if (window.UnwipLicence && window.UnwipLicence.paused) { window.UnwipLicence.nudge(); return false; }   // writing paused (licence.js): nothing added
     let target = nearId ? findNode(nearId) : null;
     if (!target) target = findNode(S.selectedId || 'root-manuscript') || findNode('root-manuscript');
     let parent, index;
@@ -1257,6 +1258,7 @@
   }
   // "+ Document" / "+ Folder": add at the bottom of the binder (under Trash), then drag it where it belongs
   async function addLoose(type) {
+    if (window.UnwipLicence && window.UnwipLicence.paused) { window.UnwipLicence.nudge(); return false; }
     const node = type === 'folder' ? { id: uid(), type: 'folder', title: 'New folder', open: true, children: [] } : { id: uid(), type: 'doc', title: 'Untitled', words: 0 };
     S.project.binder.push(node);
     scheduleMeta();

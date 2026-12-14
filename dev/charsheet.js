@@ -300,7 +300,7 @@ window.UnwipCharSheet = (function () {
       const name = v ? body.querySelector('.cs-new-name').value.trim().slice(0, 80) : '';
       if (!name) return;
       const root = S.project.binder.find(n => n.root && n.kind === 'characters'); if (!root) return;
-      await U.addNode('doc', root.id, true);
+      if (await U.addNode('doc', root.id, true) === false) return;   // writing paused: no sheet, and nothing renamed
       id = S.docId; const f = U.findNode(id); if (!f) return;
       // adding a document opens the binder's rename box: the name goes in there and is saved through it (renaming any
       // other way would be undone when that box later lost focus)
