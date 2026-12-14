@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.32";
-window.UNWIP_LATEST_NOTES = "- Unwip Dev only, for testing: Your own server (WebDAV) now syncs your books, the same way Dropbox does: changes go up and come down, a chapter changed on two devices keeps both versions, deleted files go to the server's _Deleted folder (never really deleted), and a book deleted on another device lands in Deleted books. Nextcloud, ownCloud and other WebDAV servers. If the server's Unwip folder goes missing or is emptied, syncing stops and nothing changes on your device.";
+window.UNWIP_VERSION = "0.48.33";
+window.UNWIP_LATEST_NOTES = "# 0.48.33\n\n- PC and Mac: when your books are in a folder another app keeps in step (Nextcloud, ownCloud, Syncthing), Build pieces and your shared settings now live beside the books too, so that app carries them to your other computers. Anything already in Dropbox is copied across and left where it was.\n- PC and Mac: if Dropbox is also on the computer, it still hears which service this computer now uses, so a phone or iPad on Dropbox knows it moved.\n- Syncthing's copies of the shared settings, made when they changed in two places at once, are now spotted and merged like Dropbox's.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;
