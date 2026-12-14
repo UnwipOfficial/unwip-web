@@ -115,7 +115,7 @@ window.UnwipLicence = (function () {
       bar = document.createElement('div'); bar.id = 'lic-bar'; bar.className = 'lic-bar';
       bar.innerHTML = store
         ? `<span><b>Your trial has ended.</b> Your books are safe: you can still read, export and sync them. To keep writing, unlock Unwip once for every platform.</span>${unlockButtons()}`
-        : `<span>The Unwip beta has ended. Your books are all here: you can read them and export everything (Scrivener, Word, Markdown, a full backup). To keep writing, enter a licence key.</span><button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>`;
+        : `<span>Unwip’s free period has ended. Your books are all here: you can read them and export everything (Scrivener, Word, Markdown, a full backup). To keep writing, enter a licence key.</span><button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>`;
       wire(bar);
       document.body.appendChild(bar);
     } else if (!on && bar) bar.remove();
@@ -189,7 +189,7 @@ window.UnwipLicence = (function () {
   function nudge() {
     if (Date.now() - nudged < 4000) return; nudged = Date.now();
     if (STORE && !ended()) { const b = hook('buy') || hook('signIn'); U.toastAction('Your trial has ended, so writing is paused. Reading, exporting and syncing still work.', hook('buy') ? 'Buy Unwip' : b ? 'Sign in' : 'OK', async () => { if (b) { await b(); refresh(); } }, 8000); return; }
-    U.toastAction('The beta has ended, so new writing is paused. Reading and exporting still work.', 'Enter licence key…', () => dialog(), 8000);
+    U.toastAction('Unwip’s free period has ended, so new writing is paused. Reading and exporting still work.', 'Enter licence key…', () => dialog(), 8000);
   }
   U.on('doc', () => setTimeout(apply, 0));
   addEventListener('resize', () => { if (document.getElementById('lic-trial')) trialPill(); });
@@ -203,7 +203,7 @@ window.UnwipLicence = (function () {
     if (Date.now() - seen < 7 * 864e5) return;
     try { localStorage.setItem('unwip-lic-warned', String(Date.now())); } catch {}
     const when = new Date(BETA_ENDS + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-    U.toastAction(`The Unwip beta ends on ${esc(when)}, and a licensed version is coming. Beta testers keep it free: you’ll get a key. Nothing happens to your books either way.`, 'Enter licence key…', () => dialog(), 20000);
+    U.toastAction(`Unwip is free until ${esc(when)}. After that it’s a one-time purchase. If you helped test Unwip, you’ll get a free key. Nothing happens to your books either way.`, 'Enter licence key…', () => dialog(), 20000);
   }
 
   // ---- entering a key
@@ -230,7 +230,7 @@ window.UnwipLicence = (function () {
   }
   function settingsSection(host) {
     const f = host.querySelector('#s-licence'); if (!f) return;
-    const draw = () => { f.innerHTML = `<label>${state.ok && state.via === 'account' ? `Unlocked through your Unwip account (${esc(state.label)})` : state.ok ? `Licensed: ${esc(state.label)} key` : BETA_ENDS ? 'No licence key yet' : 'Free while in beta: no key needed yet'}</label>${STORE ? '' : `<button class="btn" type="button">${state.ok ? 'Change key…' : 'Enter licence key…'}</button>`}`; const kb = f.querySelector('button'); if (kb) kb.onclick = async () => { await dialog(); draw(); }; };   // the App Store version has no key box (Apple's rule): codes are redeemed on unwip.app/account
+    const draw = () => { f.innerHTML = `<label>${state.ok && state.via === 'account' ? `Unlocked through your Unwip account (${esc(state.label)})` : state.ok ? `Licensed: ${esc(state.label)} key` : BETA_ENDS ? 'No licence key yet' : 'Free until launch: no key needed yet'}</label>${STORE ? '' : `<button class="btn" type="button">${state.ok ? 'Change key…' : 'Enter licence key…'}</button>`}`; const kb = f.querySelector('button'); if (kb) kb.onclick = async () => { await dialog(); draw(); }; };   // the App Store version has no key box (Apple's rule): codes are redeemed on unwip.app/account
     draw();
     // your Unwip account (account.js), under the key, once accounts are switched on
     if (window.UnwipAccount && window.UnwipAccount.on) {

@@ -3286,7 +3286,7 @@
       ['Publish', [
         ['doc', 'Print-ready PDF', 'Paperback interior with page numbers and chapter openers.', '', () => openPreview('paperback')],
         ['book', 'EPUB e-book', 'For Kindle (KDP), Apple Books and Kobo.', '', () => openPreview('ebook')],
-        ['book', 'One Word file for Vellum or Atticus…', 'Each chapter a Heading 1, scene breaks as *** (not yet beta tested).', '', () => window.UnwipExportFolder && window.UnwipExportFolder.oneWord()]]],
+        ['book', 'One Word file for Vellum or Atticus…', 'Each chapter a Heading 1, scene breaks as *** (not yet tested).', '', () => window.UnwipExportFolder && window.UnwipExportFolder.oneWord()]]],
       ['Share', [
         ['doc', 'Word document (.docx)', 'For an editor or agent.', '', () => openPreview('docs')],
         ['person', 'Send to a beta reader…', 'A Word file they mark up with Track Changes and comments.', '', () => window.UnwipReader && window.UnwipReader.send()],

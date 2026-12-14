@@ -240,7 +240,7 @@ window.UnwipExportFolder = (function () {
     if (preset.bytesOnly) return { bytes, blocks };
     try {
       const p = await api.exportBinary(bytes, name, 'docx', 'Word document');
-      if (p) U.toast(`Saved. In Vellum choose File › Import; in Atticus, Import from Word (should work, not yet tested by beta testers). Each Heading 1 becomes a chapter (${plural(blocks.filter(b => b.tag === 'h1').length, 'heading')}).`, '', 9000);
+      if (p) U.toast(`Saved. In Vellum choose File › Import; in Atticus, Import from Word (should work, not yet tested). Each Heading 1 becomes a chapter (${plural(blocks.filter(b => b.tag === 'h1').length, 'heading')}).`, '', 9000);
       return p;
     } catch (e) { U.toast('Couldn’t export: ' + errText(e), 'warn', 8000); }
   }
