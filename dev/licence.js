@@ -119,7 +119,7 @@ window.UnwipLicence = (function () {
       wire(bar);
       document.body.appendChild(bar);
     } else if (!on && bar) bar.remove();
-    if (STORE && on && !trialStart()) welcome();
+    if (STORE && on && !trialStart()) welcome(); else closeWelcome();   // unlocked or trial started some other way (signing in, say): it goes
     trialPill();
   }
   // Buy and Sign in come from the native app and account.js when they're there; a key box otherwise
@@ -127,7 +127,7 @@ window.UnwipLicence = (function () {
   function unlockButtons() {
     return (hook('buy') ? `<button class="btn small primary" type="button" data-lic="buy">Buy Unwip</button>` : '')
       + (hook('signIn') ? `<button class="btn small" type="button" data-lic="signIn">I already bought it · Sign in</button>` : '')
-      + (!hook('buy') && !hook('signIn') ? `<button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>` : '');
+      + (!hook('buy') && !hook('signIn') && !STORE ? `<button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>` : '');
   }
   function wire(host) {
     host.querySelectorAll('[data-lic]').forEach(b => b.onclick = async () => {
@@ -188,7 +188,7 @@ window.UnwipLicence = (function () {
   let nudged = 0;
   function nudge() {
     if (Date.now() - nudged < 4000) return; nudged = Date.now();
-    if (STORE && !ended()) { const b = hook('buy'); U.toastAction('Your trial has ended, so writing is paused. Reading, exporting and syncing still work.', b ? 'Buy Unwip' : 'Enter licence key…', async () => { if (b) { await b(); refresh(); } else dialog(); }, 8000); return; }
+    if (STORE && !ended()) { const b = hook('buy') || hook('signIn'); U.toastAction('Your trial has ended, so writing is paused. Reading, exporting and syncing still work.', hook('buy') ? 'Buy Unwip' : b ? 'Sign in' : 'OK', async () => { if (b) { await b(); refresh(); } }, 8000); return; }
     U.toastAction('The beta has ended, so new writing is paused. Reading and exporting still work.', 'Enter licence key…', () => dialog(), 8000);
   }
   U.on('doc', () => setTimeout(apply, 0));
@@ -230,8 +230,13 @@ window.UnwipLicence = (function () {
   }
   function settingsSection(host) {
     const f = host.querySelector('#s-licence'); if (!f) return;
-    const draw = () => { f.innerHTML = `<label>${state.ok ? `Licensed: ${esc(state.label)} key` : BETA_ENDS ? 'No licence key yet' : 'Free while in beta: no key needed yet'}</label><button class="btn" type="button">${state.ok ? 'Change key…' : 'Enter licence key…'}</button>`; f.querySelector('button').onclick = async () => { await dialog(); draw(); }; };
+    const draw = () => { f.innerHTML = `<label>${state.ok && state.via === 'account' ? `Unlocked through your Unwip account (${esc(state.label)})` : state.ok ? `Licensed: ${esc(state.label)} key` : BETA_ENDS ? 'No licence key yet' : 'Free while in beta: no key needed yet'}</label>${STORE ? '' : `<button class="btn" type="button">${state.ok ? 'Change key…' : 'Enter licence key…'}</button>`}`; const kb = f.querySelector('button'); if (kb) kb.onclick = async () => { await dialog(); draw(); }; };   // the App Store version has no key box (Apple's rule): codes are redeemed on unwip.app/account
     draw();
+    // your Unwip account (account.js), under the key, once accounts are switched on
+    if (window.UnwipAccount && window.UnwipAccount.on) {
+      let a = host.querySelector('#s-account'); if (!a) { a = document.createElement('div'); a.id = 's-account'; a.className = 'field full'; f.after(a); }
+      window.UnwipAccount.fill(a, draw);   // the line above follows what the account does
+    }
   }
 
   (async () => {

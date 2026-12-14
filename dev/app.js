@@ -1522,16 +1522,23 @@
     navNote(id, opts);
     if (S.splitId === id) { await flushSplit(); $('#split-pane').classList.add('hidden'); $('#btn-split').classList.remove('on'); S.splitId = null; if (S.project) S.project.splitId = null; }
     $$('.toast.with-action').forEach(t => t.remove()); // offers about the previous document
-    S.docId = id; S.selectedId = id; S.touchedDoc = null;
+    // 15 Dec: from here until the chapter's words are on screen, the screen still shows the chapter before. A save in
+    // that moment (sync, autosave, leaving the app) wrote the old chapter's words into this one's file, so saving
+    // waits (S.docLoading) and typing is held back until the words are in. If loading fails, the chapter before stays.
+    const prevId = S.docId, prevSel = S.selectedId;
+    S.docId = id; S.selectedId = id; S.touchedDoc = null; S.docLoading = id;
     S.project.lastDoc = id; scheduleMeta();
-    let html = await api.loadDoc(S.slug, id);
+    let html;
+    try { html = await api.loadDoc(S.slug, id); }
+    catch (e) { if (S.docLoading === id) { S.docLoading = null; if (S.docId === id) { S.docId = prevId; S.selectedId = prevSel; if (S.project) S.project.lastDoc = prevId; } } throw e; }
     // words that couldn't be saved yet: show those, not the older copy on disk (they're saved as soon as saving works)
     const kept = S.unsaved[`${S.slug}:${id}`];
     if (kept != null) html = kept;
     if (kept == null && f.node.series && window.UnwipSeries) { try { const fresh = await window.UnwipSeries.reconcile(f.node, html); if (fresh != null && S.docId === id) html = fresh; } catch (e) { console.warn('series', e); } }
-    if (S.docId !== id) return;
+    if (S.docId !== id) { if (S.docLoading === id) S.docLoading = null; return; }
     showEmpty(false);
     editor.innerHTML = html || '<p><br></p>';
+    S.docLoading = null;
     // words pasted before the 3 Nov fix still carry the page's copied styles: they come off as the chapter opens
     // (and the chapter is saved so), and spans left with nothing go
     if (scrubLeakedStyles()) { for (const sp of $$('span', editor)) if (!sp.getAttribute('style') && !sp.className) sp.replaceWith(...sp.childNodes); S.dirty = true; }
@@ -1665,7 +1672,7 @@
   async function flushSave(opts) {
     const typing = !!(opts && opts.typing);
     clearTimeout(S.saveTimer); S.typingSince = 0;
-    if (!S.dirty || !S.slug || !S.docId) return;
+    if (!S.dirty || !S.slug || !S.docId || S.docLoading) return;
     S.dirty = false;
     const id = S.docId;
     const html = editor.innerHTML;
@@ -1979,6 +1986,7 @@
   const smartDash = () => { try { return localStorage.getItem('folio-dash') !== 'off'; } catch { return true; } };
   let dashNext = false;
   editor.addEventListener('beforeinput', e => {
+    if (S.docLoading) { e.preventDefault(); e.stopImmediatePropagation(); return; }   // a chapter is still loading (see openDoc)
     dashNext = false;
     if (e.inputType !== 'insertText' || e.data !== '-' || !smartDash()) return;
     const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return;
@@ -3913,7 +3921,7 @@
     namesTimer = setTimeout(async () => {
       if (!S.slug) return;
       const slug = S.slug;
-      await Names.rebuild(S.project, id => id === S.docId ? Promise.resolve(editor.innerHTML) : api.loadDoc(slug, id));
+      await Names.rebuild(S.project, id => id === S.docId && !S.docLoading ? Promise.resolve(editor.innerHTML) : api.loadDoc(slug, id));
       api.addSpellWords(Names.allWords()).catch(() => {});
       if (S.revise) scheduleRevise();
     }, delay);

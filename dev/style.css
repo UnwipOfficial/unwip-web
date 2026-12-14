@@ -2964,8 +2964,27 @@ body.writer .pf-remind { bottom: 18px; }
 .lic-msg { min-height: 1.4em; margin: 8px 0 0; }
 .lic-msg.bad { color: #c23b2c; }
 .lic-msg.good, .lic-ok { color: #2f7d4a; }
-.lic-bar { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 12px; max-width: min(760px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 14px; }
+.lic-bar { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 55; display: flex; align-items: center; gap: 12px; max-width: min(760px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 14px; }
 .lic-bar .btn { flex: none; }
+/* your Unwip account (account.js) */
+.acc-card { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); padding: 6px 14px; }
+.acc-card > .acc-sm { margin: 8px 0; }
+.acc-card > .btn { align-self: flex-start; margin-bottom: 8px; }
+.acc-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.acc-row:first-child { border-top: 0; }
+.acc-row > span { flex: 1; min-width: 0; }
+.acc-row small, .acc-dev small { display: block; color: var(--muted); font-size: 12px; }
+.acc-sm { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 0 0 10px; }
+.acc-f { display: flex; flex-direction: column; gap: 5px; margin: 0 0 8px; font-size: 13px; }
+.acc-f input { font: inherit; font-size: 16px; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--text); }
+.acc-msg { min-height: 1.3em; margin: 6px 0 0; font-size: 13px; }
+.acc-msg.bad { color: #c23b2c; }
+.acc-in .lnk, .acc-sm .lnk { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
+.acc-devs { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; margin: 0 0 10px; }
+.acc-dev { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.acc-dev:first-child { border-top: 0; }
+.acc-dev > span { flex: 1; min-width: 0; }
+.acc-codes { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.7; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; columns: 2; }
 /* the App Store version: the welcome card, the trial tag (licence.js, UNWIP_STORE) */
 .lic-bar .lic-acts, .lic-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .lic-welcome { position: fixed; inset: 0; z-index: 950; display: grid; place-items: center; padding: 20px; background: var(--bg, #f7f5f0); }
