@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.41";
-window.UNWIP_LATEST_NOTES = "# 0.48.41\n\n- On an iPhone or iPad, pull down from the top of the main screen or the binder to sync now, like refreshing in other apps. It does the same as tapping the Sync button.\n- Groundwork for the App Store app: signing in to Dropbox and syncing with your own server will work inside it. Nothing changes in the web version.";
+window.UNWIP_VERSION = "0.48.42";
+window.UNWIP_LATEST_NOTES = "# 0.48.42\n\n- Italics (and bold) now turn off with the keyboard shortcut on a new line, even after typing and deleting a few letters there. Before, they could stay on until you'd tried several times.\n- Starting or ending a sprint keeps your place. Before, it jumped to the top of the chapter, and your next words went there.\n- A new welcome screen the first time Unwip opens on a device: Unwip, \"Write to finish.\", and Start writing, which goes on to the setup.\n- The website: \"One price, every device\", \"US$49, once, yours\", and the comparison now lists grammar and style checks and a Kindle preview. The AI question says there's no MCP support either.\n- Groundwork for launch, switched off: the free trial on every device (30 days of use on computers, 30 days on phones and tablets), the Upgrade button and its reminders. Nothing changes in this version for anyone.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

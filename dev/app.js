@@ -2271,10 +2271,14 @@
   // the button: what the next letter will be
   function fmtShown(cmd) { const p = pendHere(); if (p) return !!p.f[cmd]; try { return document.queryCommandState(cmd); } catch { return false; } }
   function fmtToggle(cmd) {
-    const c = caretNow(), base = c ? { ...(pendHere() ? fmtPend.f : fmtOf(c.node)) } : null;
-    if (cmd === 'underline') toggleUnderline(); else document.execCommand(cmd);
+    // 15 Dec (a beta tester's video, Mac): typing a few italic letters on a new line, deleting them and pressing Cmd+I
+    // kept italics on. With no words left around the cursor, fmtOf said "not italic" while the browser was still
+    // typing in italics, so the toggle turned them on again. The toggle now goes from what the button shows (what the
+    // next letter will be), and an empty line drops the style it was left with (toggleOnEmpty, as underline already did)
+    const c = caretNow(), was = fmtShown(cmd), base = c ? { ...(pendHere() ? fmtPend.f : fmtOf(c.node)) } : null;
+    if (!(was && toggleOnEmpty(cmd))) document.execCommand(cmd);
     const after = caretNow();
-    if (base && after && !inHeading(after.node)) { base[cmd] = !base[cmd]; fmtPend = { node: after.node, off: after.off, f: base }; }
+    if (base && after && !inHeading(after.node)) { base[cmd] = !was; fmtPend = { node: after.node, off: after.off, f: base }; }
     else fmtPend = null;
   }
   // deleting a selection: remember how the deleted words started
@@ -2313,24 +2317,30 @@
     } catch {} finally { fmtBusy = false; }
     refreshToolbar();
   });
-  // Underline on an empty line (straight after Enter at the end of underlined words): on a Mac the browser keeps the
-  // line's empty placeholder inside the underline, so Cmd+U couldn't turn it off until something was typed.
-  // Here an empty line just loses the underline around its placeholder, and new typing is plain.
-  function toggleUnderline() {
-    const sel = getSelection();
-    const block = sel.rangeCount && sel.isCollapsed && editor.contains(sel.anchorNode) ? currentBlock(sel.anchorNode) : null;
-    if (block && !block.textContent.replace(/[\u200b\u00a0\s]/g, '')) {
-      const marks = [...block.querySelectorAll('u, [style*="underline"]')];
-      let n = sel.anchorNode, inU = false; for (; n && n !== block; n = n.parentNode) if (n.nodeType === 1 && (n.tagName === 'U' || /underline/.test(n.getAttribute('style') || ''))) inU = true;
-      if (marks.length || inU || document.queryCommandState('underline')) {
-        for (const m of marks) { if (m.tagName === 'U') { while (m.firstChild) m.before(m.firstChild); m.remove(); } else { m.style.textDecoration = ''; m.style.textDecorationLine = ''; if (!m.getAttribute('style')) { while (m.firstChild) m.before(m.firstChild); m.remove(); } } }
-        if (!block.firstChild) block.appendChild(document.createElement('br'));
-        const r = document.createRange(); r.setStart(block, 0); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
-        if (document.queryCommandState('underline')) document.execCommand('underline');
-        return;
-      }
+  // A style on an empty line (straight after Enter at the end of underlined or italic words, or after deleting back to
+  // an empty line): on a Mac the browser keeps the line's empty placeholder inside the <u>/<i>/<b>, so Cmd+U/I/B
+  // couldn't turn it off until something was typed. Here an empty line just loses that style around its placeholder,
+  // and new typing is plain. Returns true if it handled it (the line was empty and had the style); false otherwise.
+  const MARK = {
+    underline: { tags: ['U'], css: e => /underline/.test(`${e.style.textDecoration} ${e.style.textDecorationLine}`), clear: e => { e.style.textDecoration = ''; e.style.textDecorationLine = ''; } },
+    italic: { tags: ['I', 'EM'], css: e => e.style.fontStyle === 'italic', clear: e => { e.style.fontStyle = ''; } },
+    bold: { tags: ['B', 'STRONG'], css: e => /^(bold|[6-9]00)$/.test(e.style.fontWeight || ''), clear: e => { e.style.fontWeight = ''; } },
+    strikeThrough: { tags: ['S', 'STRIKE'], css: e => /line-through/.test(`${e.style.textDecoration} ${e.style.textDecorationLine}`), clear: e => { e.style.textDecoration = ''; e.style.textDecorationLine = ''; } },
+  };
+  function toggleOnEmpty(cmd) {
+    const M = MARK[cmd], sel = getSelection();
+    const block = M && sel.rangeCount && sel.isCollapsed && editor.contains(sel.anchorNode) ? currentBlock(sel.anchorNode) : null;
+    if (!block || block.textContent.replace(/[\u200b\u00a0\s]/g, '') || inHeading(sel.anchorNode)) return false;
+    const has = e => e.nodeType === 1 && (M.tags.includes(e.tagName) || (e.getAttribute('style') && M.css(e)));
+    const marks = [...block.querySelectorAll('*')].filter(has);
+    for (const m of marks) {
+      if (M.tags.includes(m.tagName)) { while (m.firstChild) m.before(m.firstChild); m.remove(); }
+      else { M.clear(m); if (!m.getAttribute('style')) { while (m.firstChild) m.before(m.firstChild); m.remove(); } }
     }
-    document.execCommand('underline');
+    if (!block.firstChild) block.appendChild(document.createElement('br'));
+    const r = document.createRange(); r.setStart(block, 0); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+    if (document.queryCommandState(cmd)) document.execCommand(cmd);
+    return true;
   }
   editor.addEventListener('keydown', e => {
     const k = (e.key || '').toLowerCase(), c = { u: 'underline', b: 'bold', i: 'italic' }[k];
@@ -3539,7 +3549,7 @@
     renderSprint();
     if (!on && S.sprintDone) setTimeout(showPendingSprint, 250);   // a sprint finished while writing: its result now
     await api.fullscreen(on);
-    if (on) { editor.focus(); typewriterScroll(true); writerQuote(); }
+    if (on) { restoreRange(); typewriterScroll(true); writerQuote(); }   // the cursor where it was (a sprint can open writer mode after a window)
     emit('writer', on);
   }
   // Typewriter scrolling: keep the line you're typing on at the same height on screen.
@@ -4160,7 +4170,10 @@
     }, 500);
     renderSprint();
     if (opts.writer) setWriter(true); else quoteToast(opts.message || `Sprint started: ${minutes} minutes.`);
-    editor.focus();
+    // a beta tester's video, 15 Dec: starting and ending a sprint went to the top of the chapter (and the next words were
+    // typed there), because focusing the page after a window had been open put the cursor at the start. restoreRange
+    // puts it back where it was without moving the page
+    restoreRange();
   }
   async function endSprint(showResult, early) {
     const sp = S.sprint; if (!sp) return;
@@ -4222,7 +4235,7 @@
     const note = ($('#sp-note', body).value || '').trim();
     if (pick.work || pick.feel || note) { for (const r of recs) { if (pick.work) r.work = pick.work; if (pick.feel) r.feel = pick.feel; if (note) r.note = note; } scheduleMeta(); }
     if (v === 'all') window.UnwipSprints.open();
-    editor.focus();
+    restoreRange();   // back where you were, not the top of the chapter (see beginSprint)
   }
   $('#btn-sprint').onclick = () => S.sprintDone ? showPendingSprint() : startSprintDialog();
   $('#btn-sprint').addEventListener('mousedown', e => e.preventDefault());
@@ -5164,7 +5177,7 @@
     if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
     // first time ever: the welcome setup instead of an empty library
     if (!S.settings.onboarded && window.UnwipIntro) {
-      if (!list.length) { window.UnwipIntro.start(); return; }
+      if (!list.length) { window.UnwipIntro.start({ first: true }); return; }
       api.setSettings({ onboarded: true }).then(st => { S.settings = st; });
       setTimeout(() => toastAction('New: a welcome setup and a guided tour of Unwip.', 'Take the tour', () => window.UnwipIntro.start()), 4000);
     }

@@ -74,10 +74,13 @@ window.UnwipIntro = (function () {
   // "Change layout, font or colours…" adds the detailed screens for anyone who wants them.
   const steps = () => ans.custom ? ['from', 'layout', 'structure', 'look', 'goal', 'ready'] : ['from', 'ready'];
 
-  function start() {
+  // first: the very first time Unwip opens (no books yet): the welcome screen comes first (canvas "First open and the
+  // free trial", 1): Unwip, Write to finish, Start writing. At launch it adds "I've bought Unwip" and "I have a code".
+  function start(opts) {
+    const first = !!(opts && opts.first);
     const look = window.UnwipLook ? window.UnwipLook.look : {};
     ans = { from: S.settings.from || '', layout: '', structure: '', theme: (look.theme && look.theme !== 'system') ? look.theme : 'paper',
-      font: '', para: '', goal: S.settings.dailyGoal || 0, author: S.settings.author || '', example: true, action: '' };
+      font: '', para: '', goal: S.settings.dailyGoal || 0, author: S.settings.author || '', example: true, action: '', first, hello: first };
     step = 0;
     if (root) root.remove();
     root = document.createElement('div'); root.id = 'intro';
@@ -95,12 +98,33 @@ window.UnwipIntro = (function () {
     return `<div class="in-mini dark"><i class="p wide"></i></div>`;
   }
 
+  function hello() {
+    const L = window.UnwipLicence, launch = !!(L && L.TRIAL), hook = n => (L && L.hook && L.hook(n)) || null;
+    const mark = ($('.brand-wordmark') || {}).outerHTML || '<b class="in-w-text">unwip</b>';
+    root.innerHTML = `<div class="in-card in-welcome" role="dialog" aria-modal="true" aria-label="Welcome to Unwip">
+      <div class="in-w-mark">${mark}</div>
+      <p class="in-w-slogan">Write to finish.</p>
+      <div class="in-w-acts">
+        <button class="btn primary" type="button" id="in-w-start">Start writing</button>
+        ${launch && hook('signIn') ? '<button class="btn" type="button" id="in-w-bought">I’ve bought Unwip</button>' : ''}
+        ${launch ? '<button class="link-btn" type="button" id="in-w-code">I have a code</button>' : ''}
+      </div>
+      ${launch ? `<p class="in-w-fine">${L.STORE ? `Free for ${L.TRIAL_DAYS} days. No email needed.` : `Free for ${L.TRIAL_DAYS} days of use. A day only counts when you open Unwip.`}</p>` : ''}
+    </div>`;
+    const on = () => { ans.hello = false; render(); };
+    $('#in-w-start', root).onclick = on;
+    const bo = $('#in-w-bought', root); if (bo) bo.onclick = async () => { try { await hook('signIn')(); await L.refresh(); } catch {} if (root) on(); };
+    const co = $('#in-w-code', root); if (co) co.onclick = async () => { await L.haveCode(); if (root) on(); };
+    setTimeout(() => { const b = root && $('#in-w-start', root); if (b) b.focus(); }, 50);
+  }
+
   function render() {
+    if (ans.hello) return hello();
     const f = FROM[ans.from] || null;
     const STEPS = steps(), name = STEPS[step];
     let h = '';
     if (name === 'from') h = `
-      <div class="in-hello">${($('.brand-wordmark') || {}).outerHTML || '<b>unwip</b>'}<span class="in-slogan">Write to finish</span></div>
+      ${ans.first ? '' : `<div class="in-hello">${($('.brand-wordmark') || {}).outerHTML || '<b>unwip</b>'}<span class="in-slogan">Write to finish</span></div>`}
       <h2>Welcome. What have you written with before?</h2>
       <p class="in-lead">Pick one and Unwip sets itself up to feel familiar: layout, font and how books are organised. No account, no AI, and it works offline.</p>
       <div class="in-grid">${choose(Object.entries(FROM).map(([id, x]) => [id, x.name, x.blurb]), ans.from, 'from', id => `<em>${FROM[id].icon}</em>`)}</div>
