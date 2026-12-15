@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.44";
-window.UNWIP_LATEST_NOTES = "# 0.48.44\n\n- The privacy page now names Cloudflare (it answers when your device looks up unwip.app) and Porkbun (getunwip.com sends you on to unwip.app).\n- The web version no longer listens for books handed over from the old address. Everyone has moved, and the old page is gone.\n- Groundwork for launch, switched off: an Unwip account only ever sees a device's kind (PC, Mac, iPhone), never the computer's own name, and an App Store refund takes the licence off the account, as the refund page says.";
+window.UNWIP_VERSION = "0.48.45";
+window.UNWIP_LATEST_NOTES = "# 0.48.45\n\n- The privacy page now lists everything Report a problem fills in, and covers spell check on Windows, Send to Google Docs and dictation on Android.\n- Behind-the-scenes infrastructure work.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;
