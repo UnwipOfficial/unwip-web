@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.45";
-window.UNWIP_LATEST_NOTES = "# 0.48.45\n\n- The privacy page now lists everything Report a problem fills in, and covers spell check on Windows, Send to Google Docs and dictation on Android.\n- Behind-the-scenes infrastructure work.";
+window.UNWIP_VERSION = "0.48.46";
+window.UNWIP_LATEST_NOTES = "# 0.48.46\n\n- Simpler wording in About Unwip and on the privacy page about what Unwip keeps, which is nothing about you.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

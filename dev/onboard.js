@@ -126,7 +126,7 @@ window.UnwipIntro = (function () {
     if (name === 'from') h = `
       ${ans.first ? '' : `<div class="in-hello">${($('.brand-wordmark') || {}).outerHTML || '<b>unwip</b>'}<span class="in-slogan">Write to finish</span></div>`}
       <h2>Welcome. What have you written with before?</h2>
-      <p class="in-lead">Pick one and Unwip sets itself up to feel familiar: layout, font and how books are organised. No account, no AI, and it works offline.</p>
+      <p class="in-lead">Pick one and Unwip sets itself up to feel familiar: layout, font and how books are organised. No AI, and it works offline.</p>
       <div class="in-grid">${choose(Object.entries(FROM).map(([id, x]) => [id, x.name, x.blurb]), ans.from, 'from', id => `<em>${FROM[id].icon}</em>`)}</div>
       ${f ? `<div class="in-map"><h3>Coming from ${esc(f.name)}: where things are</h3><table>${f.map.map(([a, b]) => `<tr><td>${esc(a)}</td><td>→</td><td>${esc(b)}</td></tr>`).join('')}</table><p>${esc(f.tip)}</p></div>` : ''}
       <p class="in-custom"><button class="link-btn" type="button" id="in-custom">${ans.custom ? 'Use the simple setup instead' : 'Change layout, font or colours…'}</button></p>`;
