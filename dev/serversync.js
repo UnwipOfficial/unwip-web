@@ -39,11 +39,15 @@ window.UnwipServer = (function () {
     return out;
   }
   const enc = p => String(p).split('/').map(encodeURIComponent).join('/');
+  // the App Store app (owner approved, 15 Dec; docs/IOS-PLAN.md A6): its native bridge (window.UnwipNative.fetch, from
+  // the iOS app's native.js) sends requests through the app's own connection, so a Nextcloud server doesn't have to
+  // allow browser apps. It answers like fetch. Without the bridge (every browser and Home Screen app), plain fetch
+  const net = (url, init) => { const N = window.UnwipNative; return N && typeof N.fetch === 'function' ? N.fetch(url, init) : fetch(url, init); };
   const auth = c => 'Basic ' + btoa(unescape(encodeURIComponent(c.user + ':' + c.pass)));
   async function req(c, method, url, { headers = {}, body, ms = 15000 } = {}) {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
     try {
-      const r = await fetch(url, { method, headers: { Authorization: auth(c), ...headers }, body, signal: ac.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
+      const r = await net(url, { method, headers: { Authorization: auth(c), ...headers }, body, signal: ac.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
       return { status: r.status, etag: r.headers.get('ETag'), text: method === 'GET' || method === 'PROPFIND' ? await r.text() : '' };
     } catch (e) { return { status: 0, why: e && e.name === 'AbortError' ? 'slow' : 'blocked' }; }
     finally { clearTimeout(t); }
@@ -63,7 +67,7 @@ window.UnwipServer = (function () {
     if (/(^|\/)\.\.?(\/|$)/.test(folder)) return { ok: false, problem: 'folder' };
     const c = { user, pass };
     // 1. the address answers at all (a no-cors request: it succeeds for any server that answers, CORS or not)
-    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000); await fetch(a.url + '/', { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: ac.signal }); clearTimeout(t); }
+    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000); await net(a.url + '/', { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: ac.signal }); clearTimeout(t); }
     catch (e) { return { ok: false, problem: e && e.name === 'AbortError' ? 'slow' : 'unreachable' }; }
     onStep('found', true);
     // 2-4. browser apps allowed (CORS), signed in, and it's a WebDAV server
@@ -228,7 +232,7 @@ window.UnwipServer = (function () {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
     try {
       let r;
-      try { r = await fetch(url || urlOf(rel, dir), { method, headers: { Authorization: auth(c), ...headers }, body, signal: ac.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' }); }
+      try { r = await net(url || urlOf(rel, dir), { method, headers: { Authorization: auth(c), ...headers }, body, signal: ac.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' }); }
       catch (e) {
         if (attempt < 3) { clearTimeout(t); await sleep(800 * 2 ** attempt); return call(method, rel, { headers, body, dir, ms, url }, attempt + 1); }
         throw new Error(e && e.name === 'AbortError' ? 'Your server took too long to answer' : 'No connection to your server');

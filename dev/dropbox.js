@@ -617,6 +617,19 @@ window.UnwipDropbox = (function () {
   // ---------------------------------------------------------------- connecting
   const standalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
   const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  // the App Store app (owner approved, 15 Dec; docs/IOS-PLAN.md A6): its native bridge (window.UnwipNative, from the
+  // iOS app's native.js) opens Apple's own sign-in sheet and hands back the address Dropbox returns to, unwip://dropbox
+  // (registered in the Dropbox app console). Without the bridge (every browser and Home Screen app) nothing here changes
+  const nativeAuth = () => { const N = window.UnwipNative; return N && typeof N.authSession === 'function' ? N : null; };
+  const NATIVE_REDIRECT = 'unwip://dropbox';
+  // sign in through the app's sheet: the code from the address it came back to, or null (cancelled, or not ours)
+  async function nativeSignIn(key, challenge, state) {
+    let back = null;
+    try { back = await nativeAuth().authSession(authorizeURL(key, challenge, { redirect_uri: NATIVE_REDIRECT, state }), 'unwip'); } catch { back = null; }
+    if (!back) return null;
+    let q; try { q = new URL(back).searchParams; } catch { return null; }
+    return q.get('state') === state && q.get('code') ? q.get('code') : null;
+  }
   async function pkce() {
     const v = b64url(crypto.getRandomValues(new Uint8Array(48)));
     const c = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))));
@@ -633,6 +646,7 @@ window.UnwipDropbox = (function () {
     const U = window.__unwip;
     if (!KEY) { setupNeeded(); return; }
     const { v, c } = await pkce(); const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
+    if (nativeAuth()) { const code = await nativeSignIn(KEY, c, state); if (code) await finish(code, v, NATIVE_REDIRECT); return; }
     if (standalone()) {
       // a Home Screen app may only open another page from a direct tap, so this is a real link to tap
       const url = authorizeURL(KEY, c);
@@ -829,5 +843,5 @@ window.UnwipDropbox = (function () {
   }
 
   return { pending: () => !!(st && st.pending), connect, disconnect, sync, check, render, fillCard, hold, get progress() { return progress; }, connected: () => connected(), get state() { return st; }, get lastError() { return lastError; }, hasKey: !!KEY,
-    signIn: { b64url, standalone, redirectUri, pkce, authorizeURL, exchange, refreshRequest } };
+    signIn: { b64url, standalone, redirectUri, pkce, authorizeURL, exchange, refreshRequest, nativeAuth, nativeSignIn, NATIVE_REDIRECT } };
 })();

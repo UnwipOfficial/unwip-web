@@ -54,6 +54,13 @@ window.UnwipDropboxImport = (function () {
     const { v, c } = await SI.pkce();
     const state = 'imp_' + b64url(crypto.getRandomValues(new Uint8Array(12)));
     const intro = `<p>To bring in a Scrivener project, Unwip needs to <b>read</b> it from your Dropbox. This is a separate, read-only permission: it can look at your Dropbox and download a project, but can’t change or delete anything. It’s only used when you import.</p>`;
+    // the App Store app: Apple's sign-in sheet, straight back into the app (dropbox.js nativeSignIn; owner approved 15 Dec)
+    if (SI.nativeAuth && SI.nativeAuth()) {
+      const go = await U.modal({ title: 'Read your Dropbox', body: intro, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Continue to Dropbox', value: true, kind: 'primary' }] });
+      if (!go) return false;
+      const code = await SI.nativeSignIn(KEY, c, state);
+      return code ? finish(code, v, SI.NATIVE_REDIRECT) : false;
+    }
     if (standalone()) {
       const url = SI.authorizeURL(KEY, c);
       const body = document.createElement('div');

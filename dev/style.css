@@ -4346,3 +4346,17 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .lg-how summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .lg-howlist { margin: 8px 0 0; padding-left: 18px; line-height: 1.55; }
 .lg-howlist li { margin-bottom: 4px; }
+
+/* pull down to sync (pullsync.js, phones and iPads): a small pill that comes down from the top */
+.pull-sync { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; z-index: 950; display: flex; align-items: center; gap: 8px;
+  padding: 7px 14px 7px 8px; border-radius: 999px; background: var(--paper); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow);
+  font: 600 13px/1.2 var(--ui); transform: translate(-50%, -70px); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.pull-sync.on { opacity: 1; }
+.pull-sync:not(.on) { transition: opacity .15s, transform .2s; }
+.pull-sync .ps-ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); transition: transform .15s; }
+.pull-sync.ready .ps-ic { transform: rotate(180deg); background: var(--accent); color: var(--accent-text); }
+.pull-sync.go .ps-ic svg { animation: ps-spin .9s linear infinite; }
+.pull-sync.done .ps-ic { background: #e3f3e8; color: #2e7d4f; }
+.pull-sync.bad .ps-ic { background: #fbe3e1; color: #b3261e; }
+@keyframes ps-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pull-sync.go .ps-ic svg { animation: none; } }
