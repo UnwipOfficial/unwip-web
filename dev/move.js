@@ -167,11 +167,11 @@ window.UnwipMove = (function () {
       b.innerHTML = moved
         ? `<span>🏡 <b>You’ve moved to unwip.app.</b> Changes made here won’t show there.</span><a class="btn small primary" href="${NEW_URL}" target="_blank" rel="noopener">Open unwip.app</a><button class="btn small" data-mv="again">Move again</button>`
         : `<span>🏡 <b>Unwip has moved to unwip.app.</b> Bring your books across: it takes a moment and nothing here is deleted.</span><button class="btn small primary" data-mv="go">Move my books…</button>`;
-    } else if (isNew) {
-      if (!b) { b = document.createElement('div'); b.id = 'mv-banner'; b.className = 'mv-banner'; lib.prepend(b); }
-      let hide = false; try { hide = !!localStorage.getItem('unwip-move-hide'); } catch {}
-      b.classList.toggle('hidden', hide);
-      b.innerHTML = `<span>Used Unwip at the old address (treatonoce.github.io)? Bring your books across.</span><button class="btn small primary" data-mv="file">Bring books from the old Unwip…</button><button class="icon-btn" data-mv="hide" title="Hide this">✕</button>`;
+    } else {
+      // owner, 15 Dec: the "Used Unwip at the old address?" strip at unwip.app showed to brand-new people too, so it's
+      // gone (the old address only forwards here now). The ?move=1 hand-over below stays, for anything already on its way
+      if (b) b.remove();
+      return;
     }
     b.onclick = e => {
       const t = e.target.closest('[data-mv]'); if (!t) return;

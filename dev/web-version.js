@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.39";
-window.UNWIP_LATEST_NOTES = "# 0.48.39\n\n- Unwip is no longer labelled beta. It's free until launch, then a one-time purchase.\n- Export notes that said \"not yet tested by beta testers\" now just say \"not yet tested\".";
+window.UNWIP_VERSION = "0.48.40";
+window.UNWIP_LATEST_NOTES = "# 0.48.40\n\n- The web version's main screen no longer shows the \"Used Unwip at the old address?\" strip.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;
