@@ -60,20 +60,21 @@ window.UnwipStart = (function () {
   // add Unwip to the Home Screen, and connect Dropbox so there's always a copy in your own Dropbox.
   const touch = () => api.web && (matchMedia('(pointer: coarse)').matches || 'ontouchend' in document);
   const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && 'ontouchend' in document);
-  const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const native = () => !!window.UnwipNative;   // the App Store app: its own storage, no Home Screen step (native.js)
+  const standalone = () => native() || navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const dbx = () => window.UnwipDropbox && window.UnwipDropbox.connected();
 
   async function safety() {
     if (!api.web || !S.settings || !S.settings.onboarded) return;
     // ask the browser to keep Unwip's storage, and find out whether it said yes (the warning is stronger if not)
-    let kept = true; try { if (navigator.storage && navigator.storage.persisted) kept = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch {}
+    let kept = true; try { if (!native() && navigator.storage && navigator.storage.persisted) kept = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch {}
     const needHome = ios() && !standalone(), needDbx = !dbx() && window.UnwipDropbox;
     banner(!dbx(), kept);
     if (!touch()) return;   // the one-time setup question is for phones and iPads
     if (S.settings.safeAsked || (!needHome && !needDbx)) return;
     try { S.settings = await api.setSettings({ safeAsked: Date.now() }); } catch {}
     const body = document.createElement('div');
-    body.innerHTML = `<p>Your books are saved on this ${/iPad/.test(navigator.userAgent) ? 'iPad' : 'device'}, inside the browser. ${needHome && needDbx ? 'Two quick things make' : 'One quick thing makes'} sure they stay safe:</p>
+    body.innerHTML = `<p>Your books are saved on this ${/iPad/.test(navigator.userAgent) ? 'iPad' : 'device'}${native() ? '' : ', inside the browser'}. ${needHome && needDbx ? 'Two quick things make' : 'One quick thing makes'} sure they stay safe:</p>
       ${needHome ? `<div class="sf-step"><b>${needDbx ? '1. ' : ''}Add Unwip to your Home Screen</b><span>Tap <b>Share</b> (the square with an arrow), then <b>Add to Home Screen</b>. It opens full screen, works offline, and Safari is much less likely to clear its storage (it can clear a website’s storage after about a week without a visit). Do it before you write much: the Home Screen app keeps its own storage, so books written in a Safari tab don’t move across by themselves${needDbx ? ', but Dropbox carries them across' : ''}.</span></div>` : ''}
       ${needDbx ? `<div class="sf-step"><b>${needHome ? '2. ' : ''}Connect Dropbox</b><span>A copy of every book goes to <b>your own</b> Dropbox, so nothing is lost if this device is, and your PC or Mac can open the same books.</span></div>` : ''}`;
     const v = await U.modal({ title: 'Keep your writing safe', body, buttons: [{ label: 'Not now', value: false, kind: 'ghost' }, ...(needDbx ? [{ label: 'Connect Dropbox', value: 'dbx', kind: 'primary' }] : [{ label: 'Got it', value: true, kind: 'primary' }])] });
@@ -97,7 +98,7 @@ window.UnwipStart = (function () {
     if (!show || quiet) { if (b) b.remove(); return; }
     if (b) return;
     b = document.createElement('div'); b.id = 'sf-banner'; b.className = 'sf-banner';
-    const say = kept ? 'Your books are only on this device, inside the browser. Connect Dropbox, or save a backup file now and then, so there’s always a copy.' : 'This browser hasn’t agreed to keep Unwip’s storage, so it could clear your books to save space. Connect Dropbox, or save a backup file, so there’s always a copy.';
+    const say = native() ? `Your books are only on this ${/iPad/.test(navigator.userAgent) ? 'iPad' : 'device'}. Connect Dropbox, or save a backup file now and then, so there’s always a copy.` : kept ? 'Your books are only on this device, inside the browser. Connect Dropbox, or save a backup file now and then, so there’s always a copy.' : 'This browser hasn’t agreed to keep Unwip’s storage, so it could clear your books to save space. Connect Dropbox, or save a backup file, so there’s always a copy.';
     b.innerHTML = `<span>${say}</span>${window.UnwipDropbox ? '<button class="btn small primary" type="button" data-c>Connect Dropbox</button>' : ''}<button class="btn small" type="button" data-b>Save a backup file</button><button class="gs-x" type="button" aria-label="Hide for now" data-x>×</button>`;
     const c = b.querySelector('[data-c]'); if (c) c.onclick = () => window.UnwipDropbox.connect();
     b.querySelector('[data-b]').onclick = () => backupFiles();

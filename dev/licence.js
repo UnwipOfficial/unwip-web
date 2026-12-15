@@ -110,7 +110,10 @@ window.UnwipLicence = (function () {
   };
   const trialOn = () => TRIAL && !!trialStart() && trialLeft() > 0;
   // never paused before the trial has begun: a gap there can only ever let someone type
-  const paused = () => !state.ok && ((ended()) || (TRIAL && !!trialStart() && !trialOn()));
+  // the web version's second month after the App Store app is out, and after it closes (webretire.js): read and export
+  // only for everyone, licence or not (it's leaving)
+  const webRetired = () => { try { return !!(window.UnwipWebRetire && window.UnwipWebRetire.readOnly()); } catch { return false; } };
+  const paused = () => webRetired() || (!state.ok && ((ended()) || (TRIAL && !!trialStart() && !trialOn())));
   let touching = null;
   // count today (computers) or start the clock (store apps). Only while not unlocked, and never past the 30th day.
   function touchDay() {
@@ -119,7 +122,11 @@ window.UnwipLicence = (function () {
     if (USE_DAYS) { const u = usedDays(), d = localDay(); if (!u.includes(d) && u.length < TRIAL_DAYS) add = { licUsed: [...u, d] }; }
     else if (!trialStart()) add = { licTrial: new Date().toISOString() };
     if (!add) return null;
-    touching = api.setSettings(add).then(st => { S.settings = st; }).catch(() => {}).finally(() => { touching = null; });
+    // someone who used Unwip before launch (set up, or skipped setup) is told once, in a small window, that their
+    // trial starts now; nothing is locked first. A brand-new device gets the first-open welcome instead (onboard.js).
+    const existing = !trialStart() && !!(S.settings && S.settings.onboarded) && !(S.settings && S.settings.licHello);
+    if (existing) add.licHello = new Date().toISOString();
+    touching = api.setSettings(add).then(st => { S.settings = st; if (existing) setTimeout(launchHello, 600); }).catch(() => {}).finally(() => { touching = null; });
     return touching;
   }
   async function startTrial() { await touchDay(); apply(); }
@@ -134,7 +141,7 @@ window.UnwipLicence = (function () {
     const store = TRIAL && !ended() && trialStart();   // the trial ended
     if (on && !bar) {
       bar = document.createElement('div'); bar.id = 'lic-bar'; bar.className = 'lic-bar';
-      bar.innerHTML = store
+      bar.innerHTML = webRetired() ? window.UnwipWebRetire.barText() : store
         ? `<span><b>Your trial has ended.</b> Your books are safe: you can still read, export and sync them. To keep writing, unlock Unwip once for every platform.</span>${unlockButtons()}`
         : `<span>Unwip’s free period has ended. Your books are all here: you can read them and export everything (Scrivener, Word, Markdown, a full backup). To keep writing, enter a licence key.</span><button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>`;
       wire(bar);
@@ -171,8 +178,8 @@ window.UnwipLicence = (function () {
     p.textContent = leftText(n);
     p.classList.toggle('soon', n <= TRIAL_SOON);
     // wherever is showing: the phone's page header, the phone's chapter-list header, or the status bar on a computer
-    const home = ['.m-phead', '.m-bhead', '#statusbar'].map(s => document.querySelector(s)).find(el => el && el.offsetParent !== null) || document.body;
-    if (p.parentNode !== home) home.appendChild(p);
+    const home = ['.m-phead', '.m-bhead', '#statusbar', '.lib-head-right'].map(s => document.querySelector(s)).find(el => el && el.offsetParent !== null) || document.body;
+    if (p.parentNode !== home) { if (home.classList.contains('lib-head-right')) home.prepend(p); else home.appendChild(p); }
     if (up.previousSibling !== p) p.after(up);
     // reminders only remind: once at 7 days left, once on the last day (canvas "First open and the free trial", 5)
     const when = n === 1 ? 'last' : n <= 7 ? '7' : '';
@@ -198,6 +205,19 @@ window.UnwipLicence = (function () {
       <p class="lic-fine">*Up to 10 devices in your household.</p>`;
     return U.modal({ title: 'Unwip', body, buttons: [{ label: 'Close', value: false, kind: 'ghost' }], onOpen: back => { wire(back); back.querySelectorAll('[data-lic]').forEach(b => b.addEventListener('click', () => setTimeout(() => { if (state.ok) back.remove(); }, 400))); } });
   }
+  // launch day for someone already using Unwip (canvas "First open and the free trial"; owner 15 Dec): their books are
+  // all there, the trial starts today, and a code or a purchase can be added now or later. Shown once.
+  function launchHello() {
+    if (state.ok || document.getElementById('lic-hello')) return;
+    const body = document.createElement('div'); body.className = 'lic-buy'; body.id = 'lic-hello';
+    body.innerHTML = `<h3>Unwip 1.0 is here</h3>
+      <p>Thank you for using Unwip before launch. Your books are all here, just as you left them.</p>
+      <p>${USE_DAYS ? `Your free trial starts today: ${TRIAL_DAYS} days of use on this device. A day only counts when you open Unwip.` : `Your free trial starts today: ${TRIAL_DAYS} days on this device.`}</p>
+      <p>If you helped test Unwip or were sent a code, add it now and nothing else changes.</p>
+      <div class="lic-acts">${!STORE ? '<button class="btn" type="button" data-lic="key">I have a code</button>' : ''}
+      ${hook('signIn') ? '<button class="btn" type="button" data-lic="signIn">I’ve bought Unwip · Sign in</button>' : ''}</div>`;
+    return U.modal({ title: 'Unwip', body, buttons: [{ label: 'Start my trial', value: true, kind: 'primary' }], onOpen: back => { wire(back); back.querySelectorAll('[data-lic]').forEach(b => b.addEventListener('click', () => setTimeout(() => { if (state.ok) back.remove(); }, 400))); } });
+  }
   // the first-open welcome's "I have a code" (onboard.js): computers type it in here; the App Store app can't take
   // codes (Apple's rule), so it says where they go, as plain text with no link
   function haveCode() {
@@ -219,6 +239,7 @@ window.UnwipLicence = (function () {
   let nudged = 0;
   function nudge() {
     if (Date.now() - nudged < 4000) return; nudged = Date.now();
+    if (webRetired()) return U.toast(window.UnwipWebRetire.nudgeText(), '', 8000);
     if (TRIAL && !ended()) { const b = hook('buy') || hook('signIn'); U.toastAction('Your trial has ended, so writing is paused. Reading, exporting and syncing still work.', hook('buy') ? 'Buy Unwip' : b ? 'Sign in' : 'OK', async () => { if (b) { await b(); refresh(); } }, 8000); return; }
     U.toastAction('Unwip’s free period has ended, so new writing is paused. Reading and exporting still work.', 'Enter licence key…', () => dialog(), 8000);
   }
@@ -274,7 +295,10 @@ window.UnwipLicence = (function () {
 
   (async () => {
     try { if (!window.UNWIP_VERSION && api.updateState) { const st = await api.updateState(); if (st && st.current) S.settings = Object.assign(S.settings || {}, { _appVersion: st.current }); } } catch {}
+    // with the trial on, wait for this device's settings to be read in (the main screen's first draw), so the trial
+    // and the launch window go by what's really saved here
+    if (TRIAL) await new Promise(r => { let done = false; const go = () => { if (!done) { done = true; r(); } }; U.on('library', go); setTimeout(go, 4000); });
     await refresh(); setTimeout(maybeWarn, 8000);
   })();
-  return { check, clean, dialog, refresh, settingsSection, addSource, nudge, startTrial, get state() { return state; }, get paused() { return paused(); }, get trial() { return TRIAL ? { started: trialStart() || null, left: trialLeft(), on: trialOn(), useDays: USE_DAYS, used: USE_DAYS ? usedDays().length : null } : null; }, STORE, TRIAL, buySheet, haveCode, hook, TRIAL_DAYS, BETA_ENDS, _test: { decode, appMajor } };
+  return { check, clean, dialog, refresh, settingsSection, addSource, nudge, startTrial, get state() { return state; }, get paused() { return paused(); }, get trial() { return TRIAL ? { started: trialStart() || null, left: trialLeft(), on: trialOn(), useDays: USE_DAYS, used: USE_DAYS ? usedDays().length : null } : null; }, STORE, TRIAL, buySheet, haveCode, hook, launchHello, TRIAL_DAYS, BETA_ENDS, _test: { decode, appMajor } };
 })();

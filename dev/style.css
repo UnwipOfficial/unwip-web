@@ -4384,3 +4384,21 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .lic-buy .lic-acts { flex-direction: column; align-items: stretch; margin-top: 14px; }
 .lic-buy .lic-acts .btn { justify-content: center; min-height: 44px; }
 .lic-buy .lic-fine { font-size: 12px; margin-top: 14px; }
+.lib-head-right .lic-trial { margin-left: 0; align-self: center; }
+.lib-head-right .lic-up { align-self: center; margin-right: 4px; }
+@media (max-width: 720px) {
+  /* phone main screen: the tag alone (it opens the buy sheet too), so the logo and Dropbox keep their room */
+  .lib-head-right .lic-up { display: none; }
+  .lib-head-right .lic-trial { font-size: 11px; padding: 2px 8px; white-space: nowrap; }
+}
+
+/* the web version's retirement (webretire.js) */
+.wr-banner { flex-wrap: wrap; }
+.wr-banner a.btn { text-decoration: none; }
+.wr-closed { position: fixed; inset: 0; z-index: 980; display: grid; place-items: center; padding: 20px; background: var(--bg, #f7f5f0); }
+.wr-card { width: min(520px, 100%); background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 28px; box-shadow: 0 18px 60px rgba(0,0,0,.18); }
+.wr-card h2 { font-family: var(--serif, Georgia, serif); margin: 0 0 10px; font-size: 22px; }
+.wr-card p { margin: 0 0 18px; line-height: 1.55; }
+.wr-acts { display: flex; flex-direction: column; gap: 10px; }
+.wr-acts .btn { justify-content: center; min-height: 46px; text-decoration: none; }
+.wr-acts a.btn, .wr-banner a.btn { display: inline-flex; align-items: center; justify-content: center; }

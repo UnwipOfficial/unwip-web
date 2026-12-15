@@ -86,6 +86,9 @@
   function download(data, filename, type) {
     if (window.UNWIP_ARTIFACT) { say('Saving files isn’t possible in this test version yet. To get your writing out, use Copy for Docs and paste it into Google Docs, Word or Notes.', 9000); return null; }
     const blob = data instanceof Blob ? data : new Blob([data], { type: type || 'application/octet-stream' });
+    // the App Store app: the share sheet (Save to Files, Mail…), as a page inside an app can't download (native.js)
+    const N = window.UnwipNative;
+    if (N && typeof N.save === 'function') { N.save(blob, filename).catch(e => say('Couldn’t save the file: ' + String(e && e.message || e), 7000)); return filename; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = filename;
     document.body.appendChild(a); a.click();
@@ -460,8 +463,34 @@
     },
     __pick: pickFiles, __download: download,
     __fs: FS, __keepLonger: keepLonger, __shrinks: shrinks, __emit: (name, data) => (LISTENERS[name] || []).forEach(cb => { try { cb(data); } catch (e) { console.warn(e); } }), __device: deviceName,
+    // everything in one file (the web version's retirement, owner 15 Dec): each book as its own backup file (.unwip,
+    // opened in any Unwip to bring the book back), plus the Build pieces, in one zip
+    async backupAllExport() {
+      const day = new Date().toLocaleDateString('en-CA'), files = [], seen = new Set();
+      for (const p of await listProjects()) {
+        if (p.deleted || p.damaged) continue;
+        let name = `${slugify(p.title || p.slug)} ${day}.unwip`, n = 2; while (seen.has(name)) name = `${slugify(p.title || p.slug)} (${n++}) ${day}.unwip`; seen.add(name);
+        files.push({ name, data: new Uint8Array(await (await projectArchive(p.slug)).arrayBuffer()) });
+      }
+      for (const k of await FS.keys(`${LIB}/_Build/items/`)) if (/\/[\w-]+\.json$/.test(k)) files.push({ name: '_Build/' + k.split('/').pop(), data: await FS.read(k) });
+      if (!files.length) return null;
+      return download(zipFiles(files), `Unwip books ${day}.zip`, 'application/zip');
+    },
     async backupExport(slug) { const p = await FS.json(`${pdir(slug)}/project.json`, {}); return download(await projectArchive(slug), `${slugify(p.title || slug)} ${new Date().toLocaleDateString('en-CA')}.unwip`, 'application/zip'); },
-    async backupImportFile() { const [f] = await pickFiles({ accept: '.unwip,.zip,application/zip' }); if (!f) return null; return restoreArchive(await unzip(await bytesOf(f)), ' (restored)'); },
+    async backupImportFile() {
+      const [f] = await pickFiles({ accept: '.unwip,.zip,application/zip' }); if (!f) return null;
+      const files = await unzip(await bytesOf(f));
+      // "Save everything to a file" (backupAllExport): each book's .unwip inside comes back as its own new book
+      if (!files.some(x => x.name === 'project.json') && files.some(x => /\.unwip$/i.test(x.name))) {
+        let first = null;
+        for (const x of files) {
+          if (/^[^/]+\.unwip$/i.test(x.name)) { const s = await restoreArchive(await unzip(enc(x.data)), ' (restored)'); first = first || s; }
+          else if (/^_Build\/[\w-]+\.json$/.test(x.name)) { const to = `${LIB}/_Build/items/${x.name.slice(7)}`; if (!(await FS.read(to).catch(() => null))) await FS.write(to, new TextDecoder().decode(enc(x.data))); }
+        }
+        return first;
+      }
+      return restoreArchive(files, ' (restored)');
+    },
     async backupList(slug) {
       const b = `${pdir(slug)}/backups`;
       const out = [];

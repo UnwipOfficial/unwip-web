@@ -5150,8 +5150,6 @@
 
   // ================================================================== START
   (async function start() {
-    // every window says it's the beta: "… — Unwip Beta" (one watcher, so every page title gets it)
-    if (!window.__betaTitle) { window.__betaTitle = 1; const t = document.querySelector('title'); const fix = () => { const n = document.title.replace(/Unwip(?= —|$)(?! Beta)/, 'Unwip Beta'); if (n !== document.title) document.title = n; }; fix(); if (t) new MutationObserver(fix).observe(t, { childList: true, characterData: true, subtree: true }); }
     try { S.settings = await api.getSettings(); } catch { S.settings = {}; }
     // a Build piece in its own window (PC/Mac, opened from inside a book): show just that piece
     const buildWin = new URLSearchParams(location.search).get('buildwin');

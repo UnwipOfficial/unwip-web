@@ -132,7 +132,8 @@ window.UnwipHelp = (function () {
     ['Binder', [['Ctrl+N', 'New document'], ['Ctrl+D', 'Add or remove from favourites'], ['Alt+↑ / ↓', 'Move the selected item up or down'], ['Alt+← / →', 'Move it out of or into a folder'], ['Delete', 'Move to the Trash'], ['Double-click', 'Rename']]],
     ['Views', [['F11', 'Writer mode (Esc to leave)'], ['Ctrl+\\', 'Split view'], ['F7', 'Revise on or off'], ['Ctrl+Shift+[', 'Hide or show the left panel'], ['Ctrl+Shift+D', 'Dialogue view'], ['Ctrl+Alt+= / − / 0', 'Page bigger, smaller, back to 100%'], ['F5', 'Re-check in Revise'], ['F1', 'This help']]],
     ['Export', [['Ctrl+Shift+C', 'Copy for Google Docs or Word']]],
-    ['Maps', [['Ctrl+Z / Ctrl+Y', 'Undo / redo (Ctrl+Shift+Z redoes too)'], ['Delete', 'Remove what’s selected'], ['Scroll', 'Zoom'], ['Drag empty space', 'Move around'], ['Esc', 'Let go of what’s selected, or close the map']]]
+    ['Binder ✎ Edit', [['Ctrl+A', 'Tick the items beside the last one clicked'], ['Delete / Backspace', 'Move the ticked items to the Trash'], ['Esc', 'Done']]],
+    ['Maps', [['Ctrl+Z / Ctrl+Y', 'Undo / redo (Ctrl+Shift+Z redoes too)'], ['Delete', 'Remove what’s selected'], ['[ / ]', 'Send what’s selected back or bring it forward one step'], ['Shift+[ / ]', 'Send it to the back, or bring it to the front'], ['+ / −', 'Make it bigger or smaller'], ['R / Shift+R', 'Turn it one way or the other'], ['Scroll', 'Zoom'], ['Drag empty space', 'Move around'], ['Esc', 'Let go of what’s selected, or close the map']]]
   ];
 
   function open(query = '') {
