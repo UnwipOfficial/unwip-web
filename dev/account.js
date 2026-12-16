@@ -16,7 +16,7 @@ window.UnwipAccount = (function () {
   if (local && window.__UNWIP_ACC_TEST_KEY) SERVER_KEY = window.__UNWIP_ACC_TEST_KEY;
   const STORE_KEY = 'unwip-account';   // this device only, like the server password (Unwip Dev's own copy is "dev:unwip-account")
   const CHECK_EVERY = 30 * 864e5;
-  const KINDS = { 1: 'Beta tester', 2: 'Purchased', 3: 'Founder' };
+  const KINDS = { 1: 'Beta tester', 2: 'Purchased', 3: 'Purchased' };   // 3 was Founder, retired 16 Dec before any were made
 
   // ---- what this device keeps: { token, email, licence, checked }
   let mine = (() => { try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null') || {}; } catch { return {}; } })();

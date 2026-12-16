@@ -31,7 +31,7 @@ window.UnwipLicence = (function () {
   let PUBLIC_KEY = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdFXi5d709HucCQboSxLrNvVr0DyzY6oOQ9CmrC0B+3Zy07/Fe7BMBwVnlT/Bl1Xc5wRzUchJ54rDZltAtZTJ+A==';
   const BETA_ENDS = null;          // e.g. '2027-03-01'. null = no end date yet (nothing is ever paused)
   const WARN_DAYS = 28;
-  const KINDS = { 1: 'Beta tester', 2: 'Purchased', 3: 'Founder' };
+  const KINDS = { 1: 'Beta tester', 2: 'Purchased', 3: 'Purchased' };   // 3 was Founder, retired 16 Dec before any were made
   // the checks' own key pair (tests/web/licence.py), only ever on a page served from this machine
   try { if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && window.__UNWIP_LIC_TEST_KEY) PUBLIC_KEY = window.__UNWIP_LIC_TEST_KEY; } catch {}
   const STORE = !!window.UNWIP_STORE;   // the App Store build (later: Microsoft Store, Android); off everywhere for now
@@ -223,7 +223,7 @@ window.UnwipLicence = (function () {
   function haveCode() {
     if (!STORE) return dialog();
     const body = document.createElement('div'); body.className = 'lic-dialog';
-    body.innerHTML = `<p>Codes from Unwip (for founders, testers and gifts) are added on the Unwip website, at unwip.app/account. Once it’s added, sign in here with the same email.</p>`;
+    body.innerHTML = `<p>Codes from Unwip (for testers and gifts) are added on the Unwip website, at unwip.app/account. Once it’s added, sign in here with the same email.</p>`;
     return U.modal({ title: 'Got a code?', body, buttons: [{ label: 'Back', value: false, kind: 'ghost' }, ...(hook('signIn') ? [{ label: 'Sign in', value: true, kind: 'primary' }] : [])] })
       .then(async ok => { if (ok && hook('signIn')) { await hook('signIn')(); await refresh(); } });
   }

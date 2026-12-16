@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.46";
-window.UNWIP_LATEST_NOTES = "# 0.48.46\n\n- Simpler wording in About Unwip and on the privacy page about what Unwip keeps, which is nothing about you.";
+window.UNWIP_VERSION = "0.48.47";
+window.UNWIP_LATEST_NOTES = "# 0.48.47\n\n- Typing unwip.app into a browser for the first time now shows the website. If you already use Unwip in your browser, nothing changes.\n- Report a problem \u203a Email it now goes to support@unwip.app, Unwip's new support address.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;
