@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.47";
-window.UNWIP_LATEST_NOTES = "# 0.48.47\n\n- Typing unwip.app into a browser for the first time now shows the website. If you already use Unwip in your browser, nothing changes.\n- Report a problem \u203a Email it now goes to support@unwip.app, Unwip's new support address.";
+window.UNWIP_VERSION = "0.48.48";
+window.UNWIP_LATEST_NOTES = "# 0.48.48\n\n- On iPhone and iPad, after pasting from Google Docs you can now choose the book's font and also keep the empty lines. Before, picking one closed the bar.\n- The website shows the launch date, Thursday 28 January, with the early bird price, and has a box to sign up for launch news.\n- The privacy page now covers launch news (sent with Buttondown) and the website's visit counting (Cloudflare Web Analytics, no cookies, website pages only, never the app).\n- Behind-the-scenes infrastructure work.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

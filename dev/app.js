@@ -2532,28 +2532,37 @@
     const asBook = !plain && !matchAlways && html ? tidy(make(true)).html : null;
     const offerFont = asBook != null && asBook !== clean ? asBook : null;
     insertCleanHTML(clean);
-    const after = editor.innerHTML;
+    let after = editor.innerHTML;
     // the paste is undone and redone only if nothing has changed since; otherwise say so rather than undo your typing
     const redo = h => {
       if (editor.innerHTML !== after) { toast('You’ve typed since pasting, so it was left as it is. Paste again to choose.', 'warn', 6000); return false; }
-      document.execCommand('undo'); insertCleanHTML(h); return true;
+      document.execCommand('undo'); insertCleanHTML(h); after = editor.innerHTML; return true;
     };
-    const btns = [];
-    if (offerFont) {
-      btns.push(['Use the book’s font', () => redo(offerFont)]);
-      btns.push(['Always', () => { if (redo(offerFont)) { S.project.style.pasteFont = 'book'; scheduleMeta(); toast('Text you paste into this book takes its font from now on (change it in Manuscript style).', '', 7000); } }]);
-    }
-    if (offerBlank) btns.push(['Keep empty lines', () => {
-      if (!redo(offerBlank.kept)) return;
-      S.project.style.blankLines = 'keep'; scheduleMeta();
-      toast('Kept. Empty lines you paste into this book will stay from now on (change it in Manuscript style).', '', 7000);
-    }]);
-    if (btns.length) {
-      const bits = [];
-      if (offerFont) bits.push('This came with its own font.');
-      if (offerBlank) { const { removed, scenes } = offerBlank.r; bits.push(`Took out ${removed} empty line${removed === 1 ? '' : 's'}${scenes ? `, and made ${scenes} scene break${scenes === 1 ? '' : 's'} where several were in a row` : ''}. Unwip spaces paragraphs itself.`); }
-      toastAction(bits.join(' '), btns, null, 15000);
-    }
+    // the two choices combine: the book's font and the empty lines kept (owner, 16 Dec, iPhone: tapping one closed the
+    // bar, so you could have one or the other, and "Keep empty lines" brought Google's font back)
+    const cur = { book: false, keep: false };
+    const version = () => { const h = make(plain || matchAlways || cur.book); return cur.keep ? h : tidy(h).html; };
+    const showBar = () => {
+      const btns = [], bits = [];
+      if (offerFont && !cur.book) {
+        bits.push('This came with its own font.');
+        btns.push(['Use the book’s font', () => { cur.book = true; if (redo(version())) showBar(); else cur.book = false; }]);
+        btns.push(['Always', () => { cur.book = true; if (redo(version())) { S.project.style.pasteFont = 'book'; scheduleMeta(); toast('Text you paste into this book takes its font from now on (change it in Manuscript style).', '', 7000); setTimeout(showBar, 400); } else cur.book = false; }]);
+      }
+      if (offerBlank && !cur.keep) {
+        const { removed, scenes } = offerBlank.r;
+        bits.push(`Took out ${removed} empty line${removed === 1 ? '' : 's'}${scenes ? `, and made ${scenes} scene break${scenes === 1 ? '' : 's'} where several were in a row` : ''}. Unwip spaces paragraphs itself.`);
+        btns.push(['Keep empty lines', () => {
+          cur.keep = true;
+          if (!redo(version())) { cur.keep = false; return; }
+          S.project.style.blankLines = 'keep'; scheduleMeta();
+          toast('Kept. Empty lines you paste into this book will stay from now on (change it in Manuscript style).', '', 7000);
+          setTimeout(showBar, 400);
+        }]);
+      }
+      if (btns.length) toastAction(bits.join(' '), btns, null, 15000);
+    };
+    showBar();
     offerTitleFromPaste(text || '');
   }
   // from the right-click menu, or Cmd+Shift+V on a Mac (Edit menu): outside the chapter (a search box, a note) it's a normal paste
