@@ -5182,6 +5182,7 @@
   // ================================================================== START
   (async function start() {
     try { S.settings = await api.getSettings(); } catch { S.settings = {}; }
+    S.settingsRead = true;   // licence.js waits for this before counting a trial day
     // a Build piece in its own window (PC/Mac, opened from inside a book): show just that piece
     const buildWin = new URLSearchParams(location.search).get('buildwin');
     if (buildWin) {

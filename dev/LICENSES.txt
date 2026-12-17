@@ -18,6 +18,9 @@ Don’t sell, share or give away Unwip’s built-in artwork on its own, as itsel
 OTHER PEOPLE’S WORK INSIDE UNWIP
 Some fonts, symbols, the word games’ dictionary and parts of the software were made by others and are used under their own licences (Open-source licences lists them all with their notices). Those licences come first, and some allow more than this page does. The animal and object symbols from game-icons.net are free to use, even commercially, but ask for a short credit when you publish a picture that uses them, for example on your book’s copyright page: “Symbols by Lorc and Delapouite, game-icons.net, CC BY 3.0”. Build shows the exact line for each picture.
 
+FONTS YOU BRING
+Unwip’s own fonts are free to use in your books, print files included. Fonts you import, or that are already on your device, aren’t part of Unwip. They stay under their own licences, and checking that you may use them in a published book is up to you.
+
 CHECK YOUR OWN USE
 Coats of arms, sigils, runes, insignia and names you make with Unwip, including with its random buttons, can look like real arms, national or official emblems, trademarks or names by coincidence. Before you use one publicly, especially commercially, check it doesn’t copy someone else’s.
 

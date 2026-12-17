@@ -324,7 +324,16 @@ window.UnwipProof = (function () {
     { id: 'standard', label: 'Standard', bps: 2e6, fps: 15, note: 'sharp text, smooth enough' },
     { id: 'sharp', label: 'Sharp', bps: 5e6, fps: 30, note: 'for YouTube and big screens' }
   ];
-  const perHour = q => q.bps / 8 * 3600;      // bytes an hour, at most
+  // The bitrates are for a 1080p screen at each level's frame rate. An iPhone or iPad gives the whole screen at full
+  // size and 30 frames a second (owner, 18 Dec: on a phone at Standard that's about three times the pixels for the
+  // same bits, so dark areas went blocky, with ghosts and a shimmer). So the bitrate grows with the screen actually
+  // given, to the same sharpness per pixel, never lower than the level's own, at most 16 Mbit/s.
+  const BASE_PX = 1920 * 1080, MAX_BPS = 16e6;
+  const fitBps = (q, w, h, fps) => Math.round(Math.min(MAX_BPS, Math.max(q.bps, q.bps * (w * h * Math.min(fps || 30, 30)) / (BASE_PX * q.fps))));
+  const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // for the size warning before it starts: this device's whole screen on iPhone and iPad, a 1080p window elsewhere
+  const guessBps = q => { if (!isIOS()) return q.bps; const d = window.devicePixelRatio || 1; return fitBps(q, screen.width * d, screen.height * d, 30); };
+  const perHour = q => guessBps(q) / 8 * 3600;      // bytes an hour, at most
   const canVideo = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.MediaRecorder);
 
   async function open() {
@@ -700,8 +709,8 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
     let stream;
     // iPhone and iPad: ask with nothing extra. The extra hints are for desktop browsers, and the iOS sheet offers
     // "Safari" (just the app), which fails for a web app added to the Home Screen; Share Entire Screen works.
-    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const ask = ios ? { video: true, audio: false } : { video: { frameRate: q.fps }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' };
+    const ios = isIOS();
+    const ask = ios ? { video: true, audio: false } : { video: { frameRate: q.fps, width: { max: 1920 }, height: { max: 1200 } }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' };
     try { if (api.videoArm) await api.videoArm(); stream = await navigator.mediaDevices.getDisplayMedia(ask); }
     catch (e) {
       console.error('screen video', e && (e.name + ': ' + e.message));
@@ -719,7 +728,13 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
       else V.parts = [];
     } catch (e) { stream.getTracks().forEach(t => t.stop()); if (e && e.name !== 'AbortError') U.toast('Couldn’t start the video file: ' + esc(e.message || e), 'warn'); return; }
     V.stream = stream; V.bytes = 0; V.type = type; V.started = Date.now(); V.paused = false; V.pausedFor = 0;
-    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: q.bps });
+    // iPhone and iPad were asked with nothing extra (see above), so the frame rate is asked for now; then the bitrate
+    // fits the screen that was given (fitBps)
+    const track = stream.getVideoTracks()[0];
+    if (ios && track && track.applyConstraints) { try { await track.applyConstraints({ frameRate: { max: q.fps } }); } catch {} }
+    const got = (track && track.getSettings && track.getSettings()) || {};
+    const bps = fitBps(q, got.width || 1920, got.height || 1080, got.frameRate || (ios ? 30 : q.fps));
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bps });
     let queue = Promise.resolve();
     rec.ondataavailable = e => {
       if (!e.data || !e.data.size) return;
@@ -747,6 +762,24 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
     const was = { bytes: V.bytes, path: V.path, secs: Math.round(recorded() / 1000) };
     V.rec = null; V.stream = null; V.paused = false;
     try {
+      if (V.parts && isIOS() && !window.UnwipNative && navigator.canShare) {
+        // iPhone and iPad in the browser (owner, 18 Dec): a download could open the video over Unwip, and coming back
+        // reloaded the page, out of the book. The share sheet (Save Video, Save to Files) keeps you where you are. It
+        // has to start from a tap, so it's a button here.
+        const kind = V.type.split(';')[0], ext = /mp4/.test(V.type) ? 'mp4' : 'webm';
+        const blob = new Blob(V.parts, { type: kind }); V.parts = null;
+        const file = new File([blob], `${V.book} screen video.${ext}`, { type: kind });
+        if (navigator.canShare({ files: [file] })) {
+          const body = document.createElement('div'); body.className = 'pf-dialog';
+          body.innerHTML = `<p>Your screen video is ready (${size(blob.size)}, ${clock(was.secs * 1000)}). Save it now: it isn’t kept after you close this.</p>
+            <div class="sy-moves"><button class="btn primary" type="button" id="pf-share">Save the video…</button><button class="btn" type="button" id="pf-dl">Download instead</button></div>`;
+          body.querySelector('#pf-share').onclick = () => navigator.share({ files: [file] }).catch(e => { if (e && e.name !== 'AbortError') U.toast('Couldn’t open the share sheet: ' + esc(e.message || e), 'warn'); });
+          body.querySelector('#pf-dl').onclick = async () => { await api.exportBinary(new Uint8Array(await blob.arrayBuffer()), `${V.book} screen video`, ext); };
+          await U.modal({ title: 'Your screen video', body, buttons: [{ label: 'Done', value: true, kind: 'ghost' }] });
+          renderStatus(); return;
+        }
+        V.parts = [blob];
+      }
       if (V.parts) { const blob = new Blob(V.parts, { type: V.type.split(';')[0] }); V.parts = null; await api.exportBinary(await seekable(new Uint8Array(await blob.arrayBuffer()), V.type), `${V.book} screen video`, /mp4/.test(V.type) ? 'mp4' : 'webm', 'Video'); }
       else if (V.writer) { await V.writer.close(); V.writer = null; U.toast(`Screen video saved: ${esc(was.path)} (${size(was.bytes)}).`, '', 8000); }
       else { if (was.bytes > 50e6) U.toast(`Finishing the video so you can skip through it (${size(was.bytes)})…`, '', 8000); const r = await api.videoEnd(); if (r) U.toastAction(`Screen video saved (${size(r.bytes)}, ${clock(was.secs * 1000)}).`, api.platform === 'darwin' ? 'Show in Finder' : 'Show in folder', () => api.videoReveal(r.path), 15000); }
@@ -798,5 +831,5 @@ ${PLAYER_CSS()}`;
   // the app's own copy of the player styles
   { const st = document.createElement('style'); st.textContent = PLAYER_CSS().replace(/var\(--ink\)/g, 'var(--text)'); document.head.appendChild(st); }
 
-  return { open, saveBox, renderStatus, recordings, play, setReplay, setRemind, pauseVideo, isOn: () => R.on, flush, stopVideo, saveReport, timelapse, startVideo, loadSessions, QUALITY, _engine: ENGINE, _R: R, _V: V };
+  return { open, saveBox, renderStatus, recordings, play, setReplay, setRemind, pauseVideo, isOn: () => R.on, flush, stopVideo, saveReport, timelapse, startVideo, loadSessions, QUALITY, fitBps, _engine: ENGINE, _R: R, _V: V };
 })();

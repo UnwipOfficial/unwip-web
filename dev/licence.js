@@ -116,8 +116,9 @@ window.UnwipLicence = (function () {
   const paused = () => webRetired() || (!state.ok && ((ended()) || (TRIAL && !!trialStart() && !trialOn())));
   let touching = null;
   // count today (computers) or start the clock (store apps). Only while not unlocked, and never past the 30th day.
+  let settled = false;   // this device's settings have been read in (see the start below); nothing is counted before
   function touchDay() {
-    if (!TRIAL || state.ok || touching) return touching;
+    if (!TRIAL || state.ok || touching || !settled) return touching;
     let add = null;
     if (USE_DAYS) { const u = usedDays(), d = localDay(); if (!u.includes(d) && u.length < TRIAL_DAYS) add = { licUsed: [...u, d] }; }
     else if (!trialStart()) add = { licTrial: new Date().toISOString() };
@@ -295,9 +296,12 @@ window.UnwipLicence = (function () {
 
   (async () => {
     try { if (!window.UNWIP_VERSION && api.updateState) { const st = await api.updateState(); if (st && st.current) S.settings = Object.assign(S.settings || {}, { _appVersion: st.current }); } } catch {}
-    // with the trial on, wait for this device's settings to be read in (the main screen's first draw), so the trial
-    // and the launch window go by what's really saved here
-    if (TRIAL) await new Promise(r => { let done = false; const go = () => { if (!done) { done = true; r(); } }; U.on('library', go); setTimeout(go, 4000); });
+    // with the trial on, wait for this device's settings to be read in, so the trial and the launch window go by what's
+    // really saved here. It used to wait for the main screen or 4 seconds, and a slow device could pass those 4 seconds
+    // first: it looked like a new device, the trial started quietly and the launch window for people already using
+    // Unwip never showed (18 Dec). Nothing else (an account, the web version closing) can count the day before this.
+    if (TRIAL) for (let i = 0; i < 300 && !S.settingsRead; i++) await new Promise(r => setTimeout(r, 100));
+    settled = true;
     await refresh(); setTimeout(maybeWarn, 8000);
   })();
   return { check, clean, dialog, refresh, settingsSection, addSource, nudge, startTrial, get state() { return state; }, get paused() { return paused(); }, get trial() { return TRIAL ? { started: trialStart() || null, left: trialLeft(), on: trialOn(), useDays: USE_DAYS, used: USE_DAYS ? usedDays().length : null } : null; }, STORE, TRIAL, buySheet, haveCode, hook, launchHello, TRIAL_DAYS, BETA_ENDS, _test: { decode, appMajor } };
