@@ -4402,3 +4402,12 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .wr-acts { display: flex; flex-direction: column; gap: 10px; }
 .wr-acts .btn { justify-content: center; min-height: 46px; text-decoration: none; }
 .wr-acts a.btn, .wr-banner a.btn { display: inline-flex; align-items: center; justify-content: center; }
+
+/* "‹ Website" on the web version's main screen (sitelink.js, owner 17 Dec) */
+.site-link { display: inline-flex; align-items: center; margin-right: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font: 600 13px/1 var(--ui, system-ui, sans-serif); color: inherit; text-decoration: none; white-space: nowrap; align-self: center; }
+.site-link:hover { background: var(--hover, rgba(0,0,0,.05)); }
+@media (max-width: 700px) { .lib-head .site-link { justify-self: start; margin: 0; } }
+/* Style tab: "Make text match this style" (owner, 17 Dec) */
+.side-match { margin: 4px 0 14px; padding: 10px 0 2px; border-top: 1px solid var(--line, rgba(0,0,0,.1)); border-bottom: 1px solid var(--line, rgba(0,0,0,.1)); }
+.side-match > b { display: block; font-size: 13px; }
+.side-match .side-note { margin: 4px 0 8px; }

@@ -144,6 +144,17 @@ window.UnwipSide = (function () {
       <div class="side-whole">${window.UnwipBookFont ? '<button class="btn small" id="side-bookfont" type="button">Font for the whole book…</button>' : ''}${window.UnwipTextLayout ? '<button class="btn small" id="side-layout" type="button">Text layout…</button>' : ''}</div>`;
     { const b = $('#side-bookfont', box); if (b) b.onclick = async () => { await window.UnwipBookFont.open(); renderStyle(); }; }
     { const b = $('#side-layout', box); if (b) b.onclick = async () => { await window.UnwipTextLayout.open(); renderStyle(); }; }
+    if (window.UnwipBookFont && window.UnwipBookFont.matchSelection) {
+      const m = document.createElement('div'); m.className = 'side-match';
+      m.innerHTML = `<b>Make text match this style</b><p class="side-note">Takes off fonts and text sizes that came with pasted or imported text. Bold, italics and alignment stay.</p>
+        <div class="side-whole"><button class="btn small" id="side-match-sel" type="button">Selected text</button><button class="btn small" id="side-match-doc" type="button">This chapter</button><button class="btn small" id="side-match-book" type="button">Whole book…</button></div>`;
+      box.appendChild(m);
+      // keep the selection in the chapter when the button is pressed
+      $$('button', m).forEach(x => x.addEventListener('mousedown', e => e.preventDefault()));
+      $('#side-match-sel', m).onclick = () => window.UnwipBookFont.matchSelection();
+      $('#side-match-doc', m).onclick = () => window.UnwipBookFont.matchChapter();
+      $('#side-match-book', m).onclick = () => window.UnwipBookFont.matchBook();
+    }
     box.appendChild(f.body);
     const foot = document.createElement('div'); foot.className = 'side-foot';
     foot.innerHTML = `<button class="btn small ghost" id="side-style-undo" disabled>Put it back how it was</button>`;

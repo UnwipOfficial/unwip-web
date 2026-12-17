@@ -2481,17 +2481,39 @@
   });
 
   // ================================================================== COPY / PASTE
+  // Several paragraphs pasted next to text: the browser joins the first one onto the paragraph the cursor is in and the
+  // last one onto the words after it, so they took that paragraph's alignment (owner, 17 Dec: a Google Docs chapter
+  // pasted after a centred title or scene break came out centred, and "* * *Chapter Two" shared a line). An empty
+  // paragraph on each side that has words takes the join instead, and is taken out straight after; one undo still
+  // takes the whole paste out.
+  const SENTINEL = '<p data-sentinel="1"><br></p>';
+  function pasteSides(html) {
+    if ((html.match(/<(p|h[1-6]|blockquote|li|div)[\s>]/gi) || []).length < 2) return html;
+    const sel = getSelection(); if (!sel.rangeCount || !editor.contains(sel.anchorNode)) return html;
+    const r = sel.getRangeAt(0), has = (blk, atStart) => {
+      if (!blk) return false;
+      const x = document.createRange(); x.selectNodeContents(blk);
+      if (atStart) x.setEnd(r.startContainer, r.startOffset); else x.setStart(r.endContainer, r.endOffset);
+      return !!x.toString().replace(/[\s\u00a0\u200b]/g, '');
+    };
+    return (has(currentBlock(r.startContainer), true) ? SENTINEL : '') + html + (has(currentBlock(r.endContainer), false) ? SENTINEL : '');
+  }
+  const dropSentinels = () => { for (const x of editor.querySelectorAll('[data-sentinel]')) x.remove(); };
+  editor.addEventListener('input', e => { if (e.inputType === 'historyRedo') dropSentinels(); });
   function insertCleanHTML(html) {
     if (!html) return;
+    html = pasteSides(html);
     S.programmatic = true;
     try { document.execCommand('insertHTML', false, html); } finally { S.programmatic = false; }
+    dropSentinels();
     // Tidy-up after a paste only changes attributes, never moves or removes elements: the browser's undo for the paste
     // remembers the elements it made, and unwrapping one of them (a span left with no style) meant Ctrl/Cmd+Z took
     // out only the last pasted paragraph (beta, 1 Dec). A bare <span> left behind does nothing.
     scrubLeakedStyles();
     // the browser copies the paragraph's first-line indent onto the pasted words' span, where it does nothing
     // (text-indent only works on a paragraph); take it off so it can't travel on
-    for (const sp of $$('span[style]', editor)) { sp.style.removeProperty('text-indent'); if (!(sp.getAttribute('style') || '').trim()) sp.removeAttribute('style'); }
+    // (and its alignment, owner 17 Dec, the same way)
+    for (const sp of $$('span[style], b[style], i[style], u[style], s[style], em[style], strong[style], sup[style], sub[style]', editor)) { sp.style.removeProperty('text-indent'); sp.style.removeProperty('text-align'); if (!(sp.getAttribute('style') || '').trim()) sp.removeAttribute('style'); }
     ensureParagraphs(); markScenes(editor);
     scheduleSave(); updateCountsSoon();
   }
@@ -3408,7 +3430,7 @@
         <div class="field"><label>Space after paragraphs (pt)</label><input type="number" id="s-pspace" min="0" max="36" step="1" value="${st.paraSpacing}"></div>
         <div class="field"><label>Page width on screen</label><select id="s-width">${opt([[640, 'Narrow'], [760, 'Medium'], [900, 'Wide']], st.pageWidth)}</select></div>
         <div class="field full"><label>Text you paste</label><select id="s-pastefont">${opt([['ask', 'Keep its own font (a bar offers the book’s)'], ['book', 'Always take the book’s font']], st.pasteFont === 'book' ? 'book' : 'ask')}</select></div>
-        <div class="field full"><label>Empty lines in text you paste or import</label><select id="s-blank">${opt([['keep', 'Keep them where they are'], ['tidy', 'Take them out (two or more in a row become a scene break)']], st.blankLines === 'keep' ? 'keep' : 'tidy')}</select></div>
+        <div class="field full"><label>Empty lines in text you paste or import</label><select id="s-blank">${opt([['ask', 'Ask each time (a bar offers to keep them)'], ['keep', 'Keep them where they are'], ['tidy', 'Take them out (two or more in a row become a scene break)']], st.blankLines === 'keep' || st.blankLines === 'tidy' ? st.blankLines : 'ask')}</select></div>
         <label class="check"><input type="checkbox" id="s-justify" ${st.justify ? 'checked' : ''}> Justify text</label>
         <label class="check"><input type="checkbox" id="s-nofirst" ${st.noIndentFirst ? 'checked' : ''}> No indent after headings and scene breaks</label>
         <div class="field full"><label>Chapter titles when copying and exporting</label><select id="s-titles">${[['names', 'Document names from the binder'], ['firstline', 'The first line of each chapter (e.g. “Chapter 2: …”)'], ['none', 'Don’t add titles']].map(([v, l]) => `<option value="${v}" ${titleMode() === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -3424,7 +3446,7 @@
       </div>`;
     const read = () => {
       const v = id => $('#' + id, body).value, c = id => $('#' + id, body).checked;
-      st.font = v('s-font'); st.size = +v('s-size') || 12; st.lineHeight = +v('s-lh'); st.indent = +v('s-indent'); st.paraSpacing = +v('s-pspace'); st.blankLines = v('s-blank'); st.pasteFont = v('s-pastefont') === 'book' ? 'book' : '';
+      st.font = v('s-font'); st.size = +v('s-size') || 12; st.lineHeight = +v('s-lh'); st.indent = +v('s-indent'); st.paraSpacing = +v('s-pspace'); st.blankLines = v('s-blank') === 'ask' ? '' : v('s-blank'); st.pasteFont = v('s-pastefont') === 'book' ? 'book' : '';   // blankLines: owner, 17 Dec: saving the panel set 'tidy' without asking, so pasted empty lines vanished with no Keep button
       st.pageWidth = +v('s-width'); st.justify = c('s-justify'); st.noIndentFirst = c('s-nofirst'); st.chapterTitles = v('s-titles'); st.titlesAsHeadings = st.chapterTitles !== 'none';
       for (const h of ['h1', 'h2']) {
         Object.assign(st.headings[h], { font: v(`s-${h}-font`), size: +v(`s-${h}-size`) || st.headings[h].size, align: v(`s-${h}-align`), bold: c(`s-${h}-bold`), italic: c(`s-${h}-italic`) });

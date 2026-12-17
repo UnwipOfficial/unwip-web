@@ -1,8 +1,8 @@
 window.UNWIP_DEV = true;
 (function () { const P = 'dev:', S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   S.getItem = function (k) { return g.call(this, P + k); }; S.setItem = function (k, v) { return s.call(this, P + k, v); }; S.removeItem = function (k) { return r.call(this, P + k); }; })();
-window.UNWIP_VERSION = "0.48.48";
-window.UNWIP_LATEST_NOTES = "# 0.48.48\n\n- On iPhone and iPad, after pasting from Google Docs you can now choose the book's font and also keep the empty lines. Before, picking one closed the bar.\n- The website shows the launch date, Thursday 28 January, with the early bird price, and has a box to sign up for launch news.\n- The privacy page now covers launch news (sent with Buttondown) and the website's visit counting (Cloudflare Web Analytics, no cookies, website pages only, never the app).\n- Behind-the-scenes infrastructure work.";
+window.UNWIP_VERSION = "0.48.49";
+window.UNWIP_LATEST_NOTES = "# 0.48.49\n\n- Pasting several paragraphs next to a centred chapter title or a scene break no longer centres your text or puts it on the same line as the \"* * *\". Each pasted paragraph keeps its own alignment.\n- New in Manuscript style (side panel, Style): Make text match this style. It takes the font and size that pasted or imported text brought with it off the selected text, this chapter or the whole book. Bold, italics and alignment stay.\n- Saving Manuscript style no longer quietly switches pasted empty lines to \"Take them out\". The setting now has \"Ask each time\", and the bar after a paste offers to keep them again.\n- In the web version, a \"\u2039 Website\" button on the main screen takes you back to unwip.app.\n- Behind-the-scenes infrastructure work.";
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 (function () {
   if (location.protocol !== 'https:') return;

@@ -106,5 +106,73 @@ window.UnwipBookFont = (function () {
     }, 15000);
   }
 
-  return { open, clean };
+  // "Make text match this style" (owner, 17 Dec, iPhone and iPad as well): takes the fonts and sizes that came with
+  // pasted or imported text off the selected words, this chapter or the whole book, so they follow Manuscript style.
+  // Bold, italics, underline, colours and alignment stay. Selected words and the chapter are one Ctrl/Cmd+Z; the whole
+  // book takes a snapshot of each changed chapter and offers Undo.
+  function matchRange(r) {
+    const d = document.createElement('div'); d.appendChild(r.cloneContents());
+    // words inside one pasted run copy out with no font on them: the run they sit in is what carries it
+    let inOwn = false;
+    for (let n = r.commonAncestorContainer; n && n !== U.editor; n = n.parentNode)
+      if (n.nodeType === 1 && ((n.style && (n.style.fontFamily || n.style.fontSize)) || (n.tagName === 'FONT' && (n.hasAttribute('face') || n.hasAttribute('size'))))) inOwn = true;
+    const out = clean(d.innerHTML, true) || (inOwn ? d.innerHTML : null); if (out == null) return false;
+    // the browser turns the spaces either side of the words into no-break spaces; note the paragraphs' text first and
+    // put back the plain spaces it changed (same length, so one undo still puts everything back)
+    const kids = [...U.editor.children], top = n => { while (n && n.parentNode !== U.editor) n = n.parentNode; return n; };
+    const i0 = Math.max(0, kids.indexOf(top(r.startContainer))), i1 = Math.max(i0, kids.indexOf(top(r.endContainer)));
+    const before = kids.slice(i0, i1 + 1).map(k => k.textContent);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    S.programmatic = true;
+    try { document.execCommand('insertHTML', false, out); } finally { S.programmatic = false; }
+    [...U.editor.children].slice(i0, i1 + 1).forEach((k, j) => {
+      const was = before[j]; if (was == null || k.textContent.length !== was.length) return;
+      let at = 0; const w = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+      for (let t; (t = w.nextNode()); at += t.nodeValue.length) {
+        if (!t.nodeValue.includes('\u00a0')) continue;
+        const v = [...t.nodeValue].map((c, x) => c === '\u00a0' && was[at + x] === ' ' ? ' ' : c).join('');
+        if (v !== t.nodeValue) t.nodeValue = v;
+      }
+    });
+    U.markScenes && U.markScenes(U.editor); U.scheduleSave(); U.updateCountsSoon && U.updateCountsSoon();
+    return true;
+  }
+  function matchSelection() {
+    if (!S.docId) return U.toast('Open a chapter first.');
+    U.restoreRange();
+    const sel = getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !U.editor.contains(sel.anchorNode)) return U.toast('Select some text in the chapter first.');
+    if (!matchRange(sel.getRangeAt(0).cloneRange())) return U.toast('That text already follows Manuscript style.');
+    U.toast('The selected text now follows Manuscript style. Undo with Ctrl+Z (⌘Z on a Mac).');
+  }
+  function matchChapter() {
+    if (!S.docId) return U.toast('Open a chapter first.');
+    U.editor.focus({ preventScroll: true });
+    const r = document.createRange(); r.selectNodeContents(U.editor);
+    if (!matchRange(r)) return U.toast('This chapter already follows Manuscript style.');
+    getSelection().collapseToStart();
+    U.toast('This chapter now follows Manuscript style. Undo with Ctrl+Z (⌘Z on a Mac).');
+  }
+  async function matchBook() {
+    if (!S.project) return U.toast('Open a book first.');
+    await U.flushSave();
+    const all = docsOf(S.project), todo = [];
+    for (const n of all) {
+      const html = n.id === S.docId ? U.editor.innerHTML : await api.loadDoc(S.slug, n.id).catch(() => null);
+      const out = clean(html, true); if (out != null) todo.push({ n, html, out });
+    }
+    if (!todo.length) return U.toast('Everything in this book already follows Manuscript style.');
+    if (!await U.confirmBox('Make the whole book match?', `${todo.length} document${todo.length === 1 ? ' has' : 's have'} text with its own font or size, from pasting or importing. That comes off, so it all follows Manuscript style. Bold, italics and alignment stay. Each changed chapter gets a snapshot first.`, 'Make it match')) return;
+    for (const t of todo) {
+      if (U.rootOf(t.n.id) && U.rootOf(t.n.id).kind === 'manuscript') await api.snapSave(S.slug, t.n.id, t.html, 'Before matching Manuscript style', true).catch(() => {});
+      await api.saveDoc(S.slug, t.n.id, t.out);
+      if (t.n.id === S.docId) { U.editor.innerHTML = t.out; U.markScenes && U.markScenes(U.editor); }
+    }
+    U.toastAction(`Done: ${todo.length} document${todo.length === 1 ? '' : 's'} now follow${todo.length === 1 ? 's' : ''} Manuscript style.`, 'Undo', async () => {
+      for (const t of todo) { await api.saveDoc(S.slug, t.n.id, t.html); if (t.n.id === S.docId) { U.editor.innerHTML = t.html; U.markScenes && U.markScenes(U.editor); } }
+      U.toast('Put back as it was.');
+    }, 15000);
+  }
+
+  return { open, clean, matchSelection, matchChapter, matchBook };
 })();
