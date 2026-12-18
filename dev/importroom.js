@@ -602,7 +602,9 @@ window.UnwipImportRoom = (function () {
     $$('[data-make]', body).forEach(b => b.onclick = async () => { await makePerson(b.dataset.make); U.toast(`A page for <b>${esc(b.dataset.make)}</b> is in Characters.`); again(); });
     $$('[data-not]', body).forEach(b => b.onclick = () => { const st = S.project.importSort; st.notNames = [...new Set([...(st.notNames || []), b.dataset.not])]; U.scheduleMeta(); again(); });
     // moving on to the next step with documents here not looked at yet: a gentle reminder first
-    const next = $('.ir-next', foot), left = list.filter(x => !isDone(x.n.id) && pickOf(x.n.id) !== 'pages');
+    // (counted the way the line at the top counts: a document you've been shown isn't "more to look at". With one
+    // document the top said "all looked at" and this still said "1 more document to look at": owner, 18 Dec)
+    const next = $('.ir-next', foot), left = list.filter(x => !isDone(x.n.id) && !seenSet.has(x.n.id) && pickOf(x.n.id) !== 'pages');
     if (next && left.length && it) next.onclick = () => {
       if (room.querySelector('.ir-remind')) return go(kind === 'characters' ? 'world' : 'check');
       const box = document.createElement('div'); box.className = 'ir-remind';

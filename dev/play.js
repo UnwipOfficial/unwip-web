@@ -190,7 +190,14 @@ window.UnwipPlay = (function () {
     $('#play-home').classList.toggle('hidden', t !== 'play');
     const bh = $('#build-home'); if (bh) bh.classList.toggle('hidden', t !== 'build' && t !== 'world');
     if (t === 'play' && !(keep && curView !== 'home')) renderHome('home');
-    if ((t === 'build' || t === 'world') && window.UnwipBuild) window.UnwipBuild.render(t);
+    if (t === 'build' || t === 'world') drawBuild(t, 0);
+  }
+  // Build draws itself, and tries again if it isn't loaded yet or the list couldn't be read that moment: Unwip once opened
+  // on the Build tab with an empty page until another tab was clicked (owner, 18 Dec)
+  function drawBuild(t, tries) {
+    const again = () => { if (tries < 5) setTimeout(() => { if (tab === t) drawBuild(t, tries + 1); }, 400 + tries * 400); };
+    if (!window.UnwipBuild) return again();
+    Promise.resolve().then(() => window.UnwipBuild.render(t)).then(() => { const bh = $('#build-home'); if (tab === t && bh && !bh.childElementCount) again(); }, e => { console.error('build render', e); again(); });
   }
   $$('#lib-tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   // the library refreshes itself now and then (syncing, settings): don't throw someone out of a game or the dice

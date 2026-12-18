@@ -3,7 +3,8 @@
 // what it needs: "check Mina's timeline"), where you left off, or story order. Chapters you finish stay in view, ticked.
 // "Done for now" moves on; "Pick a different one…" changes course without lifting the fog. Characters, places and
 // notes are looked up on request (Look up…), so nothing else is on show. When the list is done, the fog lifts.
-// Kept in the book (project.fog), so it follows you between devices. Only at Focus: Detail and Lore pause it.
+// Kept in the book (project.fog), so it follows you between devices. It works at Focus, Detail and Lore alike (owner,
+// 18 Dec; it was Focus only at first, and Detail and Lore paused it).
 window.UnwipFog = (function () {
   'use strict';
   const U = window.__unwip; if (!U) return;
@@ -11,7 +12,7 @@ window.UnwipFog = (function () {
   const CLOUD = '<svg viewBox="-2 -3 34 27" width="21" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13a5 5 0 0 1 1-9.9A6.5 6.5 0 0 1 21.5 5 4.5 4.5 0 0 1 22 14H8z"/><path d="M4 18h17M9 21h15"/></svg>';
   const root = document.documentElement;
   const F = () => (S.project && S.project.fog) || null;
-  const active = () => !!(F() && F().on && S.project && U.level() === 0);
+  const active = () => !!(F() && F().on && S.project);
   const node = id => { const f = id && U.findNode(id); return f && f.node.type === 'doc' && U.rootOf(id) && U.rootOf(id).kind === 'manuscript' ? f.node : null; };
   const chapters = () => { const out = []; U.walkTree(U.findNode('root-manuscript').node.children || [], n => { if (n.type === 'doc') out.push(n.id); }); return out; };
   const needOf = id => { const x = ((F() && F().list) || []).find(l => l.id === id); return x ? x.need : ''; };

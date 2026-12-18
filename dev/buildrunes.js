@@ -157,7 +157,7 @@
         <div class="br-preview" id="br-preview"></div>
         <p class="bm-help">Letters without a rune show faintly, so you can see what’s missing. Copy picture and Save PNG at the top (under ⋯ on a phone) use this writing (or the whole alphabet when it’s empty).</p>
         <h3>Style</h3>
-        <div class="field"><label>Stroke</label><input type="range" id="br-w" min="1.2" max="7" step="0.2"></div>
+        <div class="field"><label>Stroke: <b id="br-w-v"></b></label><input type="range" id="br-w" min="1.2" max="7" step="0.2"></div>
         <div class="field"><label>Ends</label><select id="br-cap"><option value="round">Ink (round)</option><option value="square">Carved (square)</option><option value="circuit">System (circuit traces)</option></select></div>
         <div class="field"><label>Background</label><select id="br-panel"><option value="">Parchment</option><option value="dark">Dark panel (glows)</option><option value="system">System window (game interface)</option></select></div>
         <div class="field"><label>Slant: <b id="br-slant-v">upright</b></label><input type="range" id="br-slant" min="-20" max="20" step="1" list="br-slant-mid" title="Snaps to upright near the middle. Double-click to reset."><datalist id="br-slant-mid"><option value="0"></option></datalist></div>
@@ -179,12 +179,12 @@
     gridOpts();
     const panel = $('#br-panel', box);
     const dark = () => { const w = box.querySelector('.br-wrap'); w.classList.toggle('br-dark', isDark(A)); w.classList.toggle('br-system', A.panel === 'system'); };
-    W.value = A.width; cap.value = A.cap; sl.value = A.slant || 0; panel.value = A.panel || ''; dark();
+    W.value = A.width; $('#br-w-v', box).textContent = (+A.width).toFixed(1); cap.value = A.cap; sl.value = A.slant || 0; panel.value = A.panel || ''; dark();
     const spx = $('#br-sp', box), dirx = $('#br-dir', box);
     spx.value = A.spacing || 1; dirx.value = A.dir || 'ltr';
     spx.oninput = () => { A.spacing = +spx.value; preview(); ctx.changed(); };
     dirx.onchange = () => { A.dir = dirx.value; preview(); ctx.changed(); };
-    W.oninput = () => { A.width = +W.value; all(); };
+    W.oninput = () => { A.width = +W.value; $('#br-w-v', box).textContent = A.width.toFixed(1); all(); };
     // picking circuit traces the first time: a dark panel and a cyan line, like a game's interface (change either after)
     cap.onchange = () => { A.cap = cap.value; if (A.cap === 'circuit' && !A.panel && /^#2b2118$/i.test(A.color)) { A.panel = 'dark'; A.color = '#5fd0ff'; col.set(A.color); panel.value = 'dark'; dark(); } all(); };
     panel.onchange = () => { A.panel = panel.value; if (isDark(A) && /^#2b2118$/i.test(A.color)) { A.color = '#5fd0ff'; col.set(A.color); } else if (!A.panel && /^#5fd0ff$/i.test(A.color)) { A.color = '#2b2118'; col.set(A.color); } dark(); all(); }; const slantV = () => { const v = A.slant || 0, el = $('#br-slant-v', box); if (el) el.textContent = v ? `${Math.abs(v)}° ${v > 0 ? 'right' : 'left'}` : 'upright'; };
@@ -484,7 +484,7 @@
         <div class="field"><label>Smoothing: <b id="sg-sm-v">${sg.smooth ? sg.smooth : 'Off'}</b> <span class="tip-q" data-tip="Like the streamline setting in drawing apps: the pen trails your hand a little and the line is rounded off, so wobbles don't show. Higher is smoother but follows less tightly.">?</span></label><input type="range" id="sg-sm" min="0" max="10" step="1" value="${sg.smooth || 0}"></div>
         <h3>Look</h3>
         <div class="field"><label>Outer rings</label><select id="sg-rings">${[0, 1, 2, 3].map(n => `<option value="${n}" ${sg.rings === n ? 'selected' : ''}>${n || 'None'}</option>`).join('')}</select></div>
-        <div class="field"><label>Line</label><input type="range" id="sg-w" min="1" max="8" step="0.5" value="${sg.width}"></div>
+        <div class="field"><label>Line: <b id="sg-w-v">${(+sg.width).toFixed(1)}</b></label><input type="range" id="sg-w" min="1" max="8" step="0.5" value="${sg.width}"></div>
         <div class="field"><label>Colour</label><div id="sg-col"></div></div>
         <div class="field"><label>Background</label><select id="sg-bg">${[['paper', 'Parchment'], ['white', 'White'], ['night', 'Night'], ['blood', 'Blood (black and red)'], ['witch', 'Witch (plum and candlelight)'], ['system', 'System (game interface)'], ['none', 'None (see-through)']].map(([v, l]) => `<option value="${v}" ${sg.bg === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="field"><label>Star</label><select id="sg-star">${[['', 'None'], ['5', 'Pentagram (5 points)'], ['6', 'Hexagram (6 points)'], ['7', 'Heptagram (7 points)'], ['8', 'Octagram (8 points)']].map(([v, l]) => `<option value="${v}" ${String(sg.star || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -535,7 +535,7 @@
     $('#sg-snap', box).onchange = e => { sg.snap = e.target.checked; ctx.changed(); };
     $('#sg-sm', box).oninput = e => { sg.smooth = +e.target.value; $('#sg-sm-v', box).textContent = sg.smooth || 'Off'; ctx.changed(); };
     $('#sg-rings', box).onchange = e => { sg.rings = +e.target.value; re(); };
-    $('#sg-w', box).oninput = e => { sg.width = +e.target.value; re(); };
+    $('#sg-w', box).oninput = e => { sg.width = +e.target.value; $('#sg-w-v', box).textContent = sg.width.toFixed(1); re(); };
     $('#sg-bg', box).onchange = e => { sg.bg = e.target.value; re(); };
     $('#sg-star', box).onchange = e => { sg.star = e.target.value; if (sg.star && [5, 6, 7, 8].includes(+sg.star) && sg.n % +sg.star && !sg.strokes.length) { sg.n = +sg.star; $('#sg-n', box).value = sg.n; $('#sg-n-v', box).textContent = sg.n; } re(); };
     $('#sg-text', box).oninput = e => { sg.ring.text = e.target.value; re(); };
@@ -552,7 +552,7 @@
     $('#sg-redo', box).onclick = redoSg;
     if (sgKeys) document.removeEventListener('keydown', sgKeys, true);
     sgKeys = e => {
-      if (!box.isConnected || !$('#sg-stage', box)) { document.removeEventListener('keydown', sgKeys, true); sgKeys = null; return; }
+      if (!box || !box.isConnected || !$('#sg-stage', box)) { document.removeEventListener('keydown', sgKeys, true); sgKeys = null; return; }   // box is gone once the sigil is closed
       if (!box.offsetParent || !(e.ctrlKey || e.metaKey) || e.altKey) return;
       const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (document.querySelector('.modal-back')) return;
@@ -571,10 +571,10 @@
       const el = $('#sg-syms', box); if (!el) return;
       if (sgSel != null && !(sg.syms || [])[sgSel]) sgSel = null;
       el.innerHTML = (sg.syms || []).map((y, i) => { if (!SY.get(y.k)) return ''; const on = sgSel === i;
-        return `<div class="kit-item sg-sym ${on ? 'on' : ''}" data-i="${i}"><div class="kit-item-head" data-pick><span class="kit-item-ic">${SY.icon(y.k)}</span><span class="kit-item-n">${esc(SY.get(y.k).label)}</span><button type="button" class="icon-btn small" data-sy-del title="Remove" aria-label="Remove">×</button></div>
+        return `<div class="kit-item sg-sym ${on ? 'on' : ''}" data-i="${i}"><div class="kit-item-head" data-pick><span class="kit-item-ic">${SY.icon(y.k)}</span><span class="kit-item-n">${esc(SY.get(y.k).label)}</span><button type="button" class="kit-x" data-sy-del title="Remove (or press Delete)" aria-label="Remove">×</button></div>
         ${on ? `<div class="kit-item-body"><label class="bd-check sg-rep"><input type="checkbox" data-sy-rep ${y.rep ? 'checked' : ''}> Repeat around the circle</label>
           <label class="kit-sl">Size <small data-sy-sv>${Math.round(y.s * 100)}%</small><input type="range" data-sy-s min="10" max="120" step="1" value="${Math.round(y.s * 100)}"></label>
-          <label class="kit-sl">Turn <small data-sy-rv>${Math.round(+y.r || 0)}°</small><input type="range" data-sy-r min="-180" max="180" step="5" value="${Math.round(+y.r || 0)}"></label></div>` : ''}</div>`; }).join('')
+          <label class="kit-sl">Turn <small data-sy-rv>${Math.round(+y.r || 0)}°</small><input type="range" data-sy-r class="kit-zero" title="Snaps to 0° near the middle. Double-click to reset." min="-180" max="180" step="5" value="${Math.round(+y.r || 0)}"></label></div>` : ''}</div>`; }).join('')
         + `<p class="bm-help">${(sg.syms || []).length ? 'In Move, drag a symbol on the circle. Tap one for its handles: the corner one sizes it, the round one turns it.' : 'Add a crow, a skull, a numeral… with + Symbol at the top.'}</p>`;
       $$('.sg-sym', el).forEach(row => {
         const i = +row.dataset.i, y = () => sg.syms[i];
@@ -599,6 +599,7 @@
       picture: () => $('svg:not(.kit-ov)', stage), active: () => sgTool === 'move', body: false,
       items: () => (sg.syms || []).map((y, i) => SY && SY.get(y.k) ? { id: i, x: +y.x, y: +y.y, s: +y.s, r: 44, rot: +y.r || 0, min: 0.1, max: 1.2 } : null).filter(Boolean),
       sel: () => sgSel, select: i => { sgSel = i; symsList(); },
+      remove: i => { if (!sg.syms[i]) return false; keep(); sg.syms.splice(i, 1); sgSel = null; re(); symsList(); },
       change: (i, v, done) => {
         const y = sg.syms[i]; if (!y) return;
         if (!hdUndo) { keep(); hdUndo = true; }

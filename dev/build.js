@@ -195,6 +195,7 @@ window.UnwipBuild = (function () {
   const symbolsIn = it => { const d = (it && it.data) || {};
     if (it.kind === 'arms') return [d.charge, ...(d.extras || []).map(e => e.k)];
     if (it.kind === 'sigil') return (d.syms || []).map(y => y.k);
+    if (it.kind === 'magic') return (d.elements || []).map(e => e.sym).filter(Boolean);
     if (it.kind === 'insignia') return ((editors.insignia || {}).SYMBOLS || []).includes(d.symbol) ? [] : [d.symbol];   // its own line symbols need no credit
     return []; };
   let creditT = null;

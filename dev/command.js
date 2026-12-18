@@ -32,6 +32,7 @@ window.UnwipCommand = (function () {
     ['Send to a beta reader', 'beta reader editor critique partner word share feedback', '', () => window.UnwipReader && window.UnwipReader.send(), inProject],
     ['Bring in a reader’s feedback', 'beta reader editor word comments tracked changes import feedback', '', () => window.UnwipReader && window.UnwipReader.receive(), inProject],
     ['Add a comment', 'note remark', 'Ctrl+Alt+M', click('#btn-comment'), needDoc],
+    ['Make a character sheet for the selected name', 'new character sheet name quick create person cast add', 'Ctrl+Alt+N', () => U.sheetFromSelection('characters'), needDoc],
     ['Insert a footnote', 'note reference', 'Ctrl+Alt+F', click('#btn-footnote'), needDoc],
     ['Insert a picture', 'image photo illustration', '', click('#btn-image'), needDoc],
     ['Insert a scene break', 'divider asterisks * * *', '', click('#btn-scene'), needDoc],

@@ -68,7 +68,7 @@ window.UnwipKit = (function () {
   async function pickSymbol(opts = {}) {
     const body = document.createElement('div'); body.className = 'kit-pick';
     let chosen = null, close = () => {};
-    symbols(body, { id: opts.id || 'pick', cats: opts.cats, current: opts.current, grid: 'big', onPick: k => { chosen = k; close(); } });
+    symbols(body, { id: opts.id || 'pick', cats: opts.cats, current: opts.current, grid: 'big', none: opts.none, onPick: k => { chosen = k; close(); } });
     if (opts.note) body.insertAdjacentHTML('afterbegin', `<p class="sym-note">${opts.note}</p>`);
     await U.modal({ title: opts.title || 'Pick a symbol', body, wide: true, buttons: [{ label: 'Cancel', value: null, kind: 'ghost' }],
       onOpen: back => { close = () => { const b = back.querySelector('.m-foot .btn'); if (b) b.click(); }; } });
@@ -319,11 +319,28 @@ window.UnwipKit = (function () {
     host.addEventListener('touchstart', touch, { passive: false });
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => refresh()) : null; if (ro) ro.observe(host);
     host.appendChild(ov);
+    // Delete (or Backspace) takes away the selected symbol, where the tool says how (owner, 18 Dec). Not while typing in
+    // a box, with a window open over the tool, or when the tool isn't the one on screen.
+    const key = e => {
+      if (!opts.remove || (e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!host.isConnected) { document.removeEventListener('keydown', key); return; }
+      const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) && !(t.tagName === 'INPUT' && t.type === 'range')) return;
+      if (!host.offsetParent || !active() || drag || document.querySelector('.modal-back')) return;
+      const id = opts.sel(); if (id == null || !find(id)) return;
+      if (opts.remove(id) !== false) { e.preventDefault(); refresh(); }
+    };
+    if (opts.remove) document.addEventListener('keydown', key);
     return {
       refresh, get busy() { return !!drag; },
-      destroy() { host.removeEventListener('pointerdown', down, true); host.removeEventListener('pointermove', move); host.removeEventListener('pointerup', up); host.removeEventListener('pointercancel', up); host.removeEventListener('touchstart', touch); if (ro) ro.disconnect(); ov.remove(); }
+      destroy() { document.removeEventListener('keydown', key); host.removeEventListener('pointerdown', down, true); host.removeEventListener('pointermove', move); host.removeEventListener('pointerup', up); host.removeEventListener('pointercancel', up); host.removeEventListener('touchstart', touch); if (ro) ro.disconnect(); ov.remove(); }
     };
   }
 
-  return { symbols, pickSymbol, libCats, useSym, recentSyms, swatches, colours, MAIN, useCol, recentCols, sampleAt, handles, mapOf, hsv2hex, hex2hsv };
+  // Turn sliders (class kit-zero) find 0° easily: anything within 10° of the middle becomes 0, and a double-click puts it
+  // back to 0. On a narrow slider 0° was a pixel wide (owner, 18 Dec: "barely snaps to 0 degrees").
+  document.addEventListener('input', e => { const t = e.target; if (t && t.matches && t.matches('input[type=range].kit-zero') && +t.value !== 0 && Math.abs(+t.value) <= 10) t.value = 0; }, true);
+  document.addEventListener('dblclick', e => { const t = e.target; if (t && t.matches && t.matches('input[type=range].kit-zero') && +t.value !== 0) { t.value = 0; t.dispatchEvent(new Event('input', { bubbles: true })); } });
+  const ZERO_TIP = 'Snaps to 0° near the middle. Double-click to reset.';
+
+  return { ZERO_TIP, symbols, pickSymbol, libCats, useSym, recentSyms, swatches, colours, MAIN, useCol, recentCols, sampleAt, handles, mapOf, hsv2hex, hex2hsv };
 })();

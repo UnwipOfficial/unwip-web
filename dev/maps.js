@@ -53,7 +53,7 @@ window.UnwipMaps = (function () {
     inBook: true
   };
   let host = bookHost;
-  let st = null, nodeId = null, tool = 'select', brush = 18, cam = { x: 0, y: 0, z: 1 }, sel = null, undo = [], redo = [];
+  let st = null, nodeId = null, tool = 'select', brush = 18, brushSq = (() => { try { return localStorage.getItem('unwip-map-brush') === 'sq'; } catch { return false; } })(), cam = { x: 0, y: 0, z: 1 }, sel = null, undo = [], redo = [];
   let mask = null, mctx = null, landCache = null, landDirty = true, saveT = null, view = null, cv = null, ctx = null, drawing = null;
 
   // ================================================================== DATA
@@ -321,14 +321,23 @@ window.UnwipMaps = (function () {
   const FS = 4;   // the fog is worked out at a quarter size and drawn soft, so its edges look like cloud, not a brush
   function fogStroke(g, f) {
     if (f.all) { g.globalCompositeOperation = f.on ? 'source-over' : 'destination-out'; g.fillRect(0, 0, W / FS, H / FS); return; }
-    g.globalCompositeOperation = f.on ? 'source-over' : 'destination-out'; g.lineWidth = f.w / FS; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.globalCompositeOperation = f.on ? 'source-over' : 'destination-out'; g.lineWidth = f.w / FS; g.lineCap = f.sq ? 'square' : 'round'; g.lineJoin = f.sq ? 'miter' : 'round';
     g.beginPath(); g.moveTo(f.pts[0][0] / FS, f.pts[0][1] / FS); for (const q of f.pts) g.lineTo(q[0] / FS, q[1] / FS); if (f.pts.length === 1) g.lineTo(f.pts[0][0] / FS + 0.01, f.pts[0][1] / FS); g.stroke();
   }
-  function drawFog(g, P, live) {
+  // where the fog is, as a black shape at a quarter size (null: no fog, or it's hidden)
+  function fogShape(live) {
     const list = (st.fog || []).concat(live ? [live] : []);
-    if (!list.length || st.fogHide) return;
+    if (!list.length || st.fogHide) return null;
     if (!fogCache) { fogCache = document.createElement('canvas'); fogCache.width = W / FS; fogCache.height = H / FS; }
     if (fogDirty || live) { const f = fogCache.getContext('2d'); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, W / FS, H / FS); f.fillStyle = '#000'; f.strokeStyle = '#000'; for (const x of list) fogStroke(f, x); f.globalCompositeOperation = 'source-over'; fogDirty = !!live; }
+    return fogCache;
+  }
+  // the second kind of fog (owner, 18 Dec): nothing is covered, but everything placed on the map (buildings, roads,
+  // names, markers) is left out where the fog is, so only land and water show there
+  const fogBare = () => !!st.fogBare && !!(st.fog || []).length && !st.fogHide;
+  function fogCut(g) { const m = fogShape(); if (!m) return; g.save(); g.globalCompositeOperation = 'destination-out'; g.drawImage(blurred(m, W, H, 6, false), 0, 0); g.restore(); }
+  function drawFog(g, P, live) {
+    if (!fogShape(live)) return;
     const c = document.createElement('canvas'); c.width = W / FS; c.height = H / FS; const cg = c.getContext('2d');
     cg.drawImage(fogCache, 0, 0); cg.globalCompositeOperation = 'source-in';
     const dark = P.mono || P.paper === '#151a24', base = P.mono ? '#10233b' : dark ? '#2a3141' : '#6d6a64';
@@ -434,14 +443,19 @@ window.UnwipMaps = (function () {
   // skip: an item being dragged, drawn separately on top
   // skip: one thing ({ type, i }) or a group ({ type: 'group', keys }) that is drawn separately
   const skips = (skip, t, i) => !!skip && (skip.keys ? skip.keys.has(t + ':' + i) : skip.type === t && skip.i === i);
-  function renderItems(g, P, skip) {
+  function renderItems(g0, P, skip) {
+    // bare fog: what's placed on the map is drawn on a sheet of its own, so the fog can take it away without touching
+    // the land and water underneath
+    const bare = fogBare(); let g = g0, sheet = null;
+    if (bare) { sheet = document.createElement('canvas'); sheet.width = g0.canvas.width; sheet.height = g0.canvas.height; g = sheet.getContext('2d'); g.setTransform(g0.getTransform()); }
     st.paths.forEach((p, i) => { if (!skips(skip, 'path', i)) drawPath(g, p, P); });
     if (isTown()) T.renderUnder(g, P, skip);
     st.stamps.map((s, i) => [s, i]).sort((a, b) => ((a[0].z || 0) - (b[0].z || 0)) || a[0].y - b[0].y).forEach(([s, i]) => { if (!skips(skip, 'stamp', i)) stamp(g, s, P); });
     (st.boxes || []).forEach((b, i) => { if (!skips(skip, 'box', i)) drawRectFrame(g, P, b.x, b.y, b.w, b.h, b.f); });
     st.labels.forEach((l, i) => { if (!skips(skip, 'label', i)) drawLabel(g, l, P); });
     st.pins.forEach((p, i) => { if (!skips(skip, 'pin', i)) drawPin(g, p, P); });
-    drawFog(g, P);
+    if (bare) { fogCut(g); g = g0; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sheet, 0, 0); g.restore(); }
+    else drawFog(g, P);
     if (st.compass) { g.save(); g.translate(W - 110, H - 120); g.strokeStyle = P.ink; g.fillStyle = P.ink; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, 44, 0, 7); g.stroke(); for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(0, -58); g.lineTo(9, 0); g.lineTo(0, 9); g.lineTo(-9, 0); g.closePath(); k % 2 ? g.stroke() : g.fill(); } g.font = 'bold 18px Bookhaven, Georgia, serif'; g.textAlign = 'center'; g.fillText('N', 0, -64); g.restore(); }
     drawFrame(g, P);
   }
@@ -549,12 +563,13 @@ window.UnwipMaps = (function () {
     }
     if (sel && sel.type === 'box' && st.boxes[sel.i]) { const b = st.boxes[sel.i], hs = 12 / cam.z; ctx.save(); ctx.fillStyle = '#3d7bd9'; ctx.fillRect(b.x + b.w - hs / 2, b.y + b.h - hs / 2, hs, hs); ctx.restore(); }
     if (drawing && drawing.path) drawPath(ctx, drawing.path, P);
+    if (tool === 'fog' && fogBare()) { const m = fogShape(); if (m) { ctx.save(); ctx.globalAlpha = 0.16; ctx.imageSmoothingEnabled = true; ctx.drawImage(m, 0, 0, W, H); ctx.restore(); } }
     if (drawing && drawing.fog) { ctx.save(); ctx.globalAlpha = drawing.fog.on ? 0.45 : 0.6; ctx.strokeStyle = drawing.fog.on ? '#5d5a55' : '#3d7bd9'; ctx.lineWidth = drawing.fog.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); drawing.fog.pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); if (drawing.fog.pts.length === 1) ctx.lineTo(drawing.fog.pts[0][0] + 0.1, drawing.fog.pts[0][1]); ctx.stroke(); ctx.restore(); }
     if (drawing && drawing.box) { const b = norm(drawing.box); drawRectFrame(ctx, P, b.x, b.y, b.w, b.h, b.f); }
     if (drawing && drawing.marq) { const b = norm(drawing.marq); ctx.save(); ctx.fillStyle = 'rgba(61,123,217,0.08)'; ctx.fillRect(b.x, b.y, b.w, b.h); ctx.strokeStyle = '#3d7bd9'; ctx.lineWidth = 1.5 / cam.z; ctx.setLineDash([6 / cam.z, 4 / cam.z]); ctx.strokeRect(b.x, b.y, b.w, b.h); ctx.restore(); }
     if (isTown()) T.drawPreview(ctx, P);
     syncFrameSelect(); renderSelBar();
-    if (brushOn() && hover) { ctx.save(); ctx.strokeStyle = '#3d7bd9'; ctx.lineWidth = 1.5 / cam.z; ctx.beginPath(); ctx.arc(hover.x, hover.y, brush * K / 2, 0, 7); ctx.stroke(); ctx.restore(); }
+    if (brushOn() && hover) { ctx.save(); ctx.strokeStyle = '#3d7bd9'; ctx.lineWidth = 1.5 / cam.z; ctx.beginPath(); if (brushSq) ctx.rect(hover.x - brush * K / 2, hover.y - brush * K / 2, brush * K, brush * K); else ctx.arc(hover.x, hover.y, brush * K / 2, 0, 7); ctx.stroke(); ctx.restore(); }
   }
   let itemsSkip = null, raf = 0;
   const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
@@ -737,6 +752,13 @@ window.UnwipMaps = (function () {
   function paint(x, y, on, from) {
     mctx.globalCompositeOperation = on ? 'source-over' : 'destination-out';
     mctx.fillStyle = '#000'; mctx.strokeStyle = '#000'; mctx.lineCap = 'round'; mctx.lineWidth = brush;
+    if (brushSq) {
+      // the square brush (owner, 18 Dec): squares stamped along the stroke, so corners stay sharp
+      const sq = (cx, cy) => mctx.fillRect(cx - brush / 2, cy - brush / 2, brush, brush), ax = (from ? from.x : x) / K, ay = (from ? from.y : y) / K, bx = x / K, by = y / K;
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / Math.max(1, brush / 4)));
+      for (let i = 0; i <= n; i++) sq(ax + (bx - ax) * i / n, ay + (by - ay) * i / n);
+      mctx.globalCompositeOperation = 'source-over'; return;
+    }
     if (from) { mctx.beginPath(); mctx.moveTo(from.x / K, from.y / K); mctx.lineTo(x / K, y / K); mctx.stroke(); }   // no gaps when you move fast
     mctx.beginPath(); mctx.arc(x / K, y / K, brush / 2, 0, 7); mctx.fill();
     mctx.globalCompositeOperation = 'source-over';
@@ -766,7 +788,7 @@ window.UnwipMaps = (function () {
     if (picking) { if (!inGrp) sel = h; drawing = { move: true, start: p, sx: e.clientX, sy: e.clientY, slop: e.pointerType === 'touch' ? 10 : 4, live: false, done: { x: 0, y: 0 } }; redraw(); return; }
     push();
     if (tool === 'mark') { st.stamps.push({ k: 'm-' + markK, x: p.x, y: p.y, s: 1 }); sel = { type: 'stamp', i: st.stamps.length - 1 }; changed(); schedule(); return; }
-    if (tool === 'fog') { drawing = { fog: { on: fogOn, w: brush * K, pts: [[p.x, p.y]] } }; if (st.fogHide) { st.fogHide = false; syncFogBar(); } changed(); return; }
+    if (tool === 'fog') { drawing = { fog: { on: fogOn, w: brush * K, pts: [[p.x, p.y]], ...(brushSq ? { sq: 1 } : {}) } }; if (st.fogHide) { st.fogHide = false; syncFogBar(); } changed(); return; }
     if (isTown() && T.pointerDown(p, tool)) return;
     if (tool === 'land' || tool === 'water') { drawing = { brush: true, on: tool === 'land', last: p, before: landCount() }; paint(p.x, p.y, drawing.on); redraw(); return; }
     if (['forest', 'mountain', 'hill'].includes(tool)) { drawing = { scatter: tool === 'forest' ? 'tree' : tool, last: p }; scatter(p); changed(); return; }
@@ -990,7 +1012,8 @@ window.UnwipMaps = (function () {
   function commonOpts(t, o) {
     o.classList.remove('hidden');
     if (t === 'mark') o.innerHTML = MARKS.map(([v, l]) => `<button type="button" class="chip ${markK === v ? 'on' : ''}" data-mk="${v}">${l}</button>`).join('');
-    else o.innerHTML = `<button type="button" class="chip ${fogOn ? 'on' : ''}" data-fog="1">Cover</button><button type="button" class="chip ${fogOn ? '' : 'on'}" data-fog="0">Reveal</button><span class="mp-opt-sep"></span><button type="button" class="chip" data-fa="cover">Cover all</button><button type="button" class="chip" data-fa="clear">Clear all fog</button><button type="button" class="chip ${st.fogHide ? '' : 'on'}" data-fa="show">${st.fogHide ? 'Fog hidden' : 'Fog shown'}</button>`;
+    else o.innerHTML = `<button type="button" class="chip ${fogOn ? 'on' : ''}" data-fog="1">Cover</button><button type="button" class="chip ${fogOn ? '' : 'on'}" data-fog="0">Reveal</button><span class="mp-opt-sep"></span><button type="button" class="chip" data-fa="cover">Cover all</button><button type="button" class="chip" data-fa="clear">Clear all fog</button><button type="button" class="chip ${st.fogHide ? '' : 'on'}" data-fa="show">${st.fogHide ? 'Fog hidden' : 'Fog shown'}</button><span class="mp-opt-sep"></span><button type="button" class="chip ${st.fogBare ? '' : 'on'}" data-fk="0" title="The fog covers everything under it">Cloud</button><button type="button" class="chip ${st.fogBare ? 'on' : ''}" data-fk="1" title="Under the fog only land and water show: no buildings, roads, names or markers">Land and water only</button>`;
+    o.querySelectorAll('[data-fk]').forEach(b => b.onclick = () => { push(); st.fogBare = b.dataset.fk === '1'; fogDirty = true; changed(); schedule(); commonOpts(t, o); });
     o.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { markK = b.dataset.mk; commonOpts(t, o); });
     o.querySelectorAll('[data-fog]').forEach(b => b.onclick = () => { fogOn = b.dataset.fog === '1'; commonOpts(t, o); });
     o.querySelectorAll('[data-fa]').forEach(b => b.onclick = () => { const a = b.dataset.fa; push(); if (a === 'cover') { st.fog = [{ all: 1, on: true }]; st.fogHide = false; } else if (a === 'clear') st.fog = []; else st.fogHide = !st.fogHide; fogDirty = true; changed(); schedule(); commonOpts(t, o); });
@@ -1028,7 +1051,7 @@ window.UnwipMaps = (function () {
       </div>
       <div class="mp-tabs" id="mp-tabs"></div>
       <div class="mp-body"><div class="mp-tools"><div class="mp-toollist"></div>
-        <div class="mp-brush" data-tip="Brush size: how big the land, water, forest and mountain brushes paint"><span class="mp-brush-ic">🖌️</span><input type="range" id="mp-size" min="4" max="60" value="${brush}" orient="vertical"><span class="mp-brush-n" id="mp-size-n">${brush}</span></div></div>
+        <div class="mp-brush" data-tip="Brush size: how big the land, water, forest and mountain brushes paint. Round or square below"><span class="mp-brush-ic">🖌️</span><input type="range" id="mp-size" min="4" max="60" value="${brush}" orient="vertical"><span class="mp-brush-n" id="mp-size-n">${brush}</span><span class="mp-brush-shape"><button type="button" class="${brushSq ? '' : 'on'}" data-bs="0" title="Round brush" aria-label="Round brush"><i class="bs-round"></i></button><button type="button" class="${brushSq ? 'on' : ''}" data-bs="1" title="Square brush" aria-label="Square brush"><i class="bs-square"></i></button></span></div></div>
         <div class="mp-stage"><canvas></canvas><div class="mp-opts hidden" id="mp-opts"></div><div class="mp-selbar hidden"><span class="mp-selcount"></span><button type="button" class="btn small" data-layer="front" title="Bring to front (Shift+])">⇈<span class="mp-sl"> Front</span></button><button type="button" class="btn small" data-layer="up" title="Bring forward (])">↑<span class="mp-sl"> Forward</span></button><button type="button" class="btn small" data-layer="down" title="Send backward ([)">↓<span class="mp-sl"> Backward</span></button><button type="button" class="btn small" data-layer="back" title="Send to back (Shift+[)">⇊<span class="mp-sl"> Back</span></button><button type="button" class="btn small ghost" data-layer="del" title="Delete">🗑</button></div><div class="mp-hint">Scroll to zoom · drag empty space to move around · double-click a pin or label to edit it</div></div></div>`;
     host.mount(view);
     if (window.UnwipProof && window.UnwipProof.renderStatus) window.UnwipProof.renderStatus();   // fill in the Record button (or the timer if a video is going)
@@ -1085,6 +1108,7 @@ window.UnwipMaps = (function () {
     cv.addEventListener('pointerdown', () => { autoFit = false; }); cv.addEventListener('wheel', () => { autoFit = false; });
     buildTools();
     $('#mp-size', view).oninput = e => { brush = +e.target.value; $('#mp-size-n', view).textContent = brush; redraw(); };
+    $$('.mp-brush-shape button', view).forEach(b => b.onclick = () => { brushSq = b.dataset.bs === '1'; try { localStorage.setItem('unwip-map-brush', brushSq ? 'sq' : 'round'); } catch {} $$('.mp-brush-shape button', view).forEach(x => x.classList.toggle('on', x === b)); redraw(); });
     $('#mp-close', view).onclick = () => close();
     $('#mp-done', view).onclick = () => close();   // the same as ‹, where the other Build editors have Done
     $('#mp-style', view).onchange = e => { push(); st.style = e.target.value; landDirty = true; changed(); schedule(); };

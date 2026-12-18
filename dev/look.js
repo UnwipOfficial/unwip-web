@@ -116,6 +116,7 @@ window.UnwipLook = (function () {
   }
   document.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || !e.altKey || e.shiftKey) return;
+    if (e.getModifierState && e.getModifierState('AltGraph')) return;   // AltGr+0 types } on a German keyboard; it reset the page size instead (19 Dec)
     const k = e.code === 'Equal' || e.code === 'NumpadAdd' ? 1 : e.code === 'Minus' || e.code === 'NumpadSubtract' ? -1 : e.code === 'Digit0' || e.code === 'Numpad0' ? 0 : null;
     if (k === null || !U.S.project) return;
     e.preventDefault(); pageZoom(k);

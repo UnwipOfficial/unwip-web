@@ -350,7 +350,7 @@
           <div class="field"><label>Arrangement</label><div class="chip-row" id="ar-layout">${layoutsFor(d.count || 1).map(k => `<button type="button" class="chip ${(d.layout || 'auto') === k || (!layoutsFor(d.count || 1).includes(d.layout || 'auto') && k === 'auto') ? 'on' : ''}" data-layout="${k}">${k === 'custom' ? '✋ ' : ''}${LAYOUTS[k][0]}</button>`).join('')}</div>
             <p class="bm-help">${d.layout === 'custom' ? 'Drag the symbols on the shield to move them. Pick another arrangement to go back.' : 'Tap a symbol on the shield for its size and turn handles. Dragging one moves it to Where I put them.'}</p></div>
           <div class="field"><label>Size <small id="ar-size-v">${pct(+d.size || 1)}%</small></label><input type="range" id="ar-size" min="40" max="180" step="1" value="${pct(+d.size || 1)}"></div>
-          <div class="field"><label>Turn <small id="ar-rot-v">${deg(d.rot)}</small></label><input type="range" id="ar-rot" min="-180" max="180" step="5" value="${Math.round(+d.rot || 0)}"></div>` : ''}
+          <div class="field"><label>Turn <small id="ar-rot-v">${deg(d.rot)}</small></label><input type="range" id="ar-rot" class="kit-zero" title="Snaps to 0° near the middle. Double-click to reset." min="-180" max="180" step="5" value="${Math.round(+d.rot || 0)}"></div>` : ''}
         ${SYM ? `<h3>More symbols</h3><div class="kit-items" id="ar-extras"></div>
           <button type="button" class="btn small" id="ar-ex-add">+ Add a symbol</button>` : ''}
         <h3>Motto</h3><div class="field"><input id="ar-motto" value="${esc(d.motto || '')}" placeholder="e.g. We do not kneel"></div>
@@ -360,7 +360,9 @@
       </aside></div>`;
     const shield = $('#ar-shield', box);
     const pic = () => shield.querySelector('svg:not(.kit-ov)');
-    hd = K.handles(shield, { picture: pic, items, sel: () => sel, select: id => { sel = id; extrasList(); }, change, body: true, bounds: [0, 0, 200, 244] });
+    hd = K.handles(shield, { picture: pic, items, sel: () => sel, select: id => { sel = id; extrasList(); }, change, body: true, bounds: [0, 0, 200, 244],
+      // Delete: an extra symbol goes; a main one takes the main symbols away (the same as picking None)
+      remove: id => { if (id[0] === 'e') { d.extras.splice(+id.slice(1), 1); sel = null; paint(); extrasList(); ctx.changed(); } else { d.charge = 'none'; d.ref = null; sel = null; re(); } } });
     paint();
     box.querySelector('.ar-side').scrollTop = keepSide; box.scrollTop = keepMain;
     const re = () => { drawAll(); ctx.changed(); };
@@ -434,16 +436,16 @@
     const el = box && $('#ar-extras', box); if (!el) { if (hd) hd.refresh(); return; }
     const list = d.extras || [];
     el.innerHTML = list.map((e, i) => { const D = SYM.get(e.k); if (!D) return ''; const on = sel === 'e' + i;
-      return `<div class="kit-item ${on ? 'on' : ''}" data-i="${i}"><div class="kit-item-head" data-pick><span class="kit-item-ic">${SYM.icon(e.k)}</span><span class="kit-item-n">${esc(D.label)}</span><span class="kit-dot" style="--c:${col(e.t)}" title="${esc(tn(e.t))}"></span><button type="button" class="icon-btn small" data-ex-del title="Remove" aria-label="Remove">×</button></div>
+      return `<div class="kit-item ${on ? 'on' : ''}" data-i="${i}"><div class="kit-item-head" data-pick><span class="kit-item-ic">${SYM.icon(e.k)}</span><span class="kit-item-n">${esc(D.label)}</span><button type="button" class="kit-x" data-ex-del title="Remove (or press Delete)" aria-label="Remove">×</button></div>
         ${on ? `<div class="kit-item-body"><div class="ar-sw" data-ex-t></div>
           <label class="kit-sl">Size <small data-ex-sv>${Math.round(e.s * 100)}%</small><input type="range" data-ex-s min="15" max="120" step="1" value="${Math.round(e.s * 100)}"></label>
-          <label class="kit-sl">Turn <small data-ex-rv>${Math.round(+e.r || 0)}°</small><input type="range" data-ex-r min="-180" max="180" step="5" value="${Math.round(+e.r || 0)}"></label></div>` : ''}</div>`; }).join('')
+          <label class="kit-sl">Turn <small data-ex-rv>${Math.round(+e.r || 0)}°</small><input type="range" data-ex-r class="kit-zero" title="Snaps to 0° near the middle. Double-click to reset." min="-180" max="180" step="5" value="${Math.round(+e.r || 0)}"></label></div>` : ''}</div>`; }).join('')
       + `<p class="bm-help">${list.length ? 'Tap one here or on the shield to change it. Drag it on the shield to move it; the corner handle sizes it and the round one turns it.' : 'Add as many as you like, each in its own colour and size: a crow on a tower, a numeral, a second beast.'}</p>`;
     $$('.kit-item', el).forEach(row => {
       const i = +row.dataset.i, e = () => d.extras[i];
       row.querySelector('[data-pick]').onclick = ev => { if (ev.target.closest('[data-ex-del]')) return; sel = sel === 'e' + i ? null : 'e' + i; extrasList(); };
       row.querySelector('[data-ex-del]').onclick = () => { d.extras.splice(i, 1); sel = null; paint(); extrasList(); ctx.changed(); };
-      const t = row.querySelector('[data-ex-t]'); if (t) mountTinct(t, () => e().t, v => { e().t = v; paint(); ctx.changed(); row.querySelector('.kit-dot').style.setProperty('--c', col(v)); });
+      const t = row.querySelector('[data-ex-t]'); if (t) mountTinct(t, () => e().t, v => { e().t = v; paint(); ctx.changed();  });
       const s = row.querySelector('[data-ex-s]'); if (s) s.oninput = () => { e().s = +s.value / 100; row.querySelector('[data-ex-sv]').textContent = s.value + '%'; paint(); ctx.changed(); };
       const r = row.querySelector('[data-ex-r]'); if (r) r.oninput = () => { e().r = +r.value; row.querySelector('[data-ex-rv]').textContent = r.value + '°'; paint(); ctx.changed(); };
     });

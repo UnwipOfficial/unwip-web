@@ -98,11 +98,29 @@ window.UnwipCharSheet = (function () {
     const save = () => { if (ro) return; node.csheet = JSON.parse(JSON.stringify(sh)); U.scheduleMeta(); };
     let sh = sheetOf(node);
 
-    const whoNow = () => (sh.who === null ? null : sh.who !== undefined ? sh.who : matchWho(node.title, ledgerNames.filter(Boolean)) ?? (ledgerNames.length === 1 ? ledgerNames[0] : null));
+    // Lead characters (a beta tester, 19 Dec; owner said yes): a [message] that names nobody belongs to the book's lead.
+    // Before, with no names in the book, every character's sheet showed every such message (a skill given to one turned
+    // up on all of them). The book keeps a list (project.leads), one name today, so more than one lead later is a small
+    // change. Nobody chosen yet: sheets show them as before, with an offer to choose. A sheet whose "Show stats of" was
+    // set by hand keeps what was set.
+    const leads = () => (Array.isArray(S.project.leads) ? S.project.leads : []).filter(id => characters().some(c => c.id === id));
+    const isLead = () => leads().includes(node.id);
+    const setLead = on => { if (ro) return; S.project.leads = on ? [node.id] : leads().filter(id => id !== node.id); U.scheduleMeta(); };
+    const hasLoose = () => ledgerNames.includes('');
+    const whoNow = () => {
+      if (sh.who === null) return null;
+      if (sh.who !== undefined) return sh.who;
+      const named = matchWho(node.title, ledgerNames.filter(Boolean)); if (named != null) return named;
+      if (leads().length) return isLead() && hasLoose() ? '' : null;
+      return ledgerNames.length === 1 ? ledgerNames[0] : null;
+    };
     function mine() {
       const w = whoNow(); if (w === null || !L) return { stats: [], got: [] };
-      return { stats: L.stats.filter(s => (s.who || '') === w), got: L.got.filter(g => (g.who || '') === w) };
+      const ws = new Set([w]); if (isLead() && sh.who === undefined) ws.add('');   // a lead with [Status: Name] blocks of their own gets both
+      return { stats: L.stats.filter(s => ws.has(s.who || '')), got: L.got.filter(g => ws.has(g.who || '')) };
     }
+    // nobody chosen yet, more than one character, and the book has messages that name nobody
+    const askLead = () => !ro && !leads().length && characters().length > 1 && hasLoose() && sh.who === undefined && matchWho(node.title, ledgerNames.filter(Boolean)) == null;
     // chapters where something changes for this character: the stops on the timeline
     function stops() {
       const set = new Set();
@@ -172,7 +190,7 @@ window.UnwipCharSheet = (function () {
         <div class="cs-body">${tabBody}</div>
         ${statTiles.length ? `<div class="cs-tiles">${statTiles.slice(0, 6).map(x => `<div class="cs-tile"><span>${esc(x.s.label)}</span><b>${fmtV(x.v)}</b><small>${x.p && x.v.v > x.p.v ? '+' + U.fmt(x.v.v - x.p.v) : ''}</small></div>`).join('')}</div>` : ''}
         ${ro ? `<div class="cs-foot"><span class="hint">View only on a phone. Change gear on an iPad or computer.${w !== null ? ` Stats of ${esc(w || 'status blocks with no name')}.` : ''}</span></div>`
-          : `<div class="cs-foot"><label title="Stats come from the [Status] blocks in your chapters. Pick whose numbers this sheet shows.">Show stats of <select class="cs-who">${whoOptions(w)}</select></label><label>Stat system <select class="cs-sys"><option value="">None</option>${systems.map(x => `<option value="${esc(x.id)}" ${x.id === sh.sys ? 'selected' : ''}>${esc(x.title || 'Untitled')}</option>`).join('')}</select></label><span class="hint">Read from the [system messages] in your chapters. Nothing in the book changes.</span></div>`}`;
+          : `${askLead() ? `<div class="cs-lead-ask"><span>Some [messages] in this book name nobody. They belong to the book’s lead character: who is that?</span><button type="button" class="btn small primary" id="cs-lead-me">${esc(node.title || 'This character')} is the lead</button><span class="hint">Then only the lead gets them. For someone else, write the name in: [${esc((node.title || 'Name').split(' ')[0])}: New Skill Acquired: …]</span></div>` : ''}<div class="cs-foot"><label title="Stats come from the [Status] blocks in your chapters. Pick whose numbers this sheet shows.">Show stats of <select class="cs-who">${whoOptions(w)}</select></label>${ro ? '' : `<label class="check cs-lead" title="The lead character gets every [message] that names nobody. Everyone else gets only the ones with their name: [Status: Name], or [Name: New Skill Acquired: …]."><input type="checkbox" id="cs-lead" ${isLead() ? 'checked' : ''}> Lead character</label>`}<label>Stat system <select class="cs-sys"><option value="">None</option>${systems.map(x => `<option value="${esc(x.id)}" ${x.id === sh.sys ? 'selected' : ''}>${esc(x.title || 'Untitled')}</option>`).join('')}</select></label><span class="hint">Read from the [system messages] in your chapters. Nothing in the book changes.</span></div>`}`;
       wire();
     }
     // the Stats tab's check against a stat system: one line when all is well, the mismatches when not
@@ -239,6 +257,8 @@ window.UnwipCharSheet = (function () {
         sh.slots[sid] = (sh.slots[sid] || []).filter(x => x !== gone); save(); render();
       });
       const name = $('.cs-in-name', body); if (name) name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('[data-saveslot]', body).click(); } });
+      const lm = $('#cs-lead-me', body); if (lm) lm.onclick = () => { setLead(true); st.ci = null; render(); U.toast(`<b>${esc(node.title || 'This character')}</b> is this book’s lead character. Change it with the Lead character tick on any sheet.`, '', 6000); };
+      const lc = $('#cs-lead', body); if (lc) lc.onchange = () => { setLead(lc.checked); st.ci = null; render(); };
       const who = $('.cs-who', body); if (who) who.onchange = () => { sh.who = who.value === '__none' ? null : who.value; save(); st.ci = null; render(); };
       const sysSel = $('.cs-sys', body); if (sysSel) sysSel.onchange = () => { sh.sys = sysSel.value; save(); st.tab = 'stats'; render(); };
     }

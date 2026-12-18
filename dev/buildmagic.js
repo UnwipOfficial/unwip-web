@@ -106,7 +106,8 @@
       </section>
 
       <section class="bm-card"><h2>3. Kinds of magic</h2><p class="bm-help">The different types of magic in your world, like elements (fire, water), schools, colours, gods or notes of a song. Leave it empty if your magic is all one kind.</p>
-        <div class="bm-rows">${d.elements.map(c => `<div class="bm-row" data-id="${c.id}">
+        <div class="bm-rows">${d.elements.map(c => `<div class="bm-row bm-row-el" data-id="${c.id}">
+          <button type="button" class="bm-sym" data-el-sym title="Its symbol on the picture: pick one, or leave it to Unwip" aria-label="Pick a symbol for this kind of magic">${symOf(c) ? SY().icon(c.sym) : `<svg viewBox="-17 -17 34 34" width="30" height="30">${kindMark(c.name || '?', 'currentColor')}</svg>`}</button>
           <input class="bm-name" data-el="name" value="${esc(c.name)}" placeholder="Name">
           <input class="bm-what" data-el="what" value="${esc(c.what || '')}" placeholder="What it does, what it’s good and bad at">
           <button class="icon-btn small" data-del-el title="Remove">×</button></div>`).join('')}</div>
@@ -218,6 +219,12 @@
       const drop = (list, key) => { d[key] = list.filter(x => x.id !== id); save(); draw(); };
       if (t.id === 'bm-add-limit') { d.limits.push({ id: U.uid(), text: '' }); save(); draw(); $$('[data-limit]', page).pop().focus(); }
       else if (t.id === 'bm-add-cost') { d.costs.push({ id: U.uid(), name: '', weight: 2, what: '' }); save(); draw(); $$('[data-cost="name"]', page).pop().focus(); }
+      else if (t.hasAttribute('data-el-sym')) {
+        // its symbol on the picture (owner, 18 Dec): from the same library as coats of arms and sigils, or made from its name
+        const e = d.elements.find(x => x.id === id), K = window.UnwipKit; if (!e || !K) return;
+        K.pickSymbol({ id: 'magic', title: `Symbol for ${e.name || 'this kind of magic'}`, current: symOf(e) || 'none', none: 'Made from its name', note: 'These are by artists at game-icons.net: free to use, even commercially, with a short credit when you publish (Build shows the line).' })
+          .then(k => { if (!k) return; if (k === 'none') delete e.sym; else { e.sym = k; K.useSym(k); } save(); draw(); });
+      }
       else if (t.id === 'bm-add-el') { d.elements.push({ id: U.uid(), name: '', what: '' }); save(); draw(); $$('[data-el="name"]', page).pop().focus(); }
       else if (t.id === 'bm-add-spell') { d.spells.push({ id: U.uid(), name: '', power: 1, elements: [], costs: [], what: '' }); save(); draw(); $$('[data-sp="name"]', page).pop().focus(); }
       else if (t.id === 'bm-add-rule') { const r = t.getBoundingClientRect(); U.showMenu(r.left, r.bottom, Object.entries(RULES).map(([k, v]) => ({ label: v.text.replace(/\{(\w)(?::(\w+))?\}/g, (_, a, kind) => a === 'n' ? 'N' : `[${kind}]`), action: () => { d.rules.push({ id: U.uid(), type: k, n: k === 'maxElements' ? 2 : 3 }); save(); draw(); } }))); }
@@ -367,6 +374,9 @@
   const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
   const seeded = str => { let h = 2166136261; for (const c of String(str || 'unwip')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
   // a small mark for a kind of magic, made from its name: a ring, a few strokes from the middle, a dot
+  // the symbol picked for a kind of magic (a key in the shared library), or '' when it's left to the mark made from its name
+  const SY = () => window.UnwipSymbols;
+  const symOf = k => k && k.sym && SY() && SY().get(k.sym) ? k.sym : '';
   function kindMark(name, col) {
     const r = seeded('kind' + name), n = 2 + Math.floor(r() * 3), a0 = r() * Math.PI * 2;
     let p = ''; for (let i = 0; i < n; i++) { const a = a0 + i * Math.PI * 2 / n + (r() - .5) * .5, l = 7 + r() * 6; p += `M0 0L${(Math.cos(a) * l).toFixed(1)} ${(Math.sin(a) * l).toFixed(1)}`; }
@@ -422,7 +432,7 @@
     }
     // kinds of magic: marks down the right margin, each with its name
     const ky = sum.length ? 176 + sum.length * 28 + 22 : 184;
-    const marks = kinds.map((k, i) => `<g transform="translate(548 ${ky + 4 + i * 40})">${kindMark(k.name, P.accent)}</g><text x="570" y="${ky + 10 + i * 40}" font-family="${F}" font-style="italic" font-size="16" fill="${P.ink}">${x(k.name.slice(0, 14))}</text>`).join('');
+    const marks = kinds.map((k, i) => `<g transform="translate(548 ${ky + 4 + i * 40})">${symOf(k) ? `<g transform="scale(0.36)">${SY().g(k.sym, P.accent)}</g>` : kindMark(k.name, P.accent)}</g><text x="570" y="${ky + 10 + i * 40}" font-family="${F}" font-style="italic" font-size="16" fill="${P.ink}">${x(k.name.slice(0, 14))}</text>`).join('');
     // a wax seal on the bottom edge, with the first letter pressed into it
     const sr = seeded('seal' + title); let blob = '';
     for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, r0 = 33 + sr() * 5; blob += `${i ? 'L' : 'M'}${(Math.cos(a) * r0).toFixed(1)} ${(Math.sin(a) * r0).toFixed(1)}`; }
@@ -452,7 +462,7 @@
       <text x="400" y="${sum.length ? 110 : 150}" text-anchor="middle" font-family="Bookhaven, Georgia, serif" font-size="52" fill="${P.ink}">${x(item.title)}</text>
       ${sum.map((l, i) => `<text x="400" y="${170 + i * 34}" text-anchor="middle" font-family="Bookhaven, Georgia, serif" font-style="italic" font-size="26" fill="${P.soft}">${x(l)}</text>`).join('')}
       ${costs.map((c, i) => `<g transform="translate(${400 - (costs.length * 150) / 2 + i * 150 + 75} ${costY})"><circle r="44" fill="${P.disc}" stroke="${P.line}" stroke-width="2"/><text y="-4" text-anchor="middle" font-family="Bookhaven, Georgia, serif" font-size="17" fill="${P.ink}">${x((c.name || '').slice(0, 12))}</text><text y="20" text-anchor="middle" font-family="Bookhaven, Georgia, serif" font-size="14" fill="${P.accent}">${'●'.repeat(c.weight || 1)}</text></g>`).join('')}
-      ${kinds.length ? (() => { const wd = kinds.map(k => Math.max(70, x(k.name).length * 10 + 30)), total = wd.reduce((a, b) => a + b, 0) + (kinds.length - 1) * 12; let at = 400 - total / 2; return kinds.map((k, i) => { const g = `<g transform="translate(${at} ${kindY - 16})"><rect width="${wd[i]}" height="32" rx="16" fill="none" stroke="${P.accent}" stroke-width="1.5"/><text x="${wd[i] / 2}" y="21" text-anchor="middle" font-family="Bookhaven, Georgia, serif" font-size="16" fill="${P.ink}">${x(k.name.slice(0, 16))}</text></g>`; at += wd[i] + 12; return g; }).join(''); })() : ''}
+      ${kinds.length ? (() => { const wd = kinds.map(k => Math.max(70, x(k.name).length * 10 + 30) + (symOf(k) ? 24 : 0)), total = wd.reduce((a, b) => a + b, 0) + (kinds.length - 1) * 12; let at = 400 - total / 2; return kinds.map((k, i) => { const g = `<g transform="translate(${at} ${kindY - 16})"><rect width="${wd[i]}" height="32" rx="16" fill="none" stroke="${P.accent}" stroke-width="1.5"/>${symOf(k) ? `<g transform="translate(20 16) scale(0.25)">${SY().g(k.sym, P.accent)}</g>` : ''}<text x="${wd[i] / 2 + (symOf(k) ? 11 : 0)}" y="21" text-anchor="middle" font-family="Bookhaven, Georgia, serif" font-size="16" fill="${P.ink}">${x(k.name.slice(0, 16))}</text></g>`; at += wd[i] + 12; return g; }).join(''); })() : ''}
       ${L.count ? `<text x="400" y="458" text-anchor="middle" font-family="Bookhaven, Georgia, serif" font-size="16" fill="${P.line}">${d.spells.length} spell${d.spells.length === 1 ? '' : 's'} · ${d.elements.length} kind${d.elements.length === 1 ? '' : 's'} of magic</text>` : ''}</svg>`;
   }
   B.editors.magic = {

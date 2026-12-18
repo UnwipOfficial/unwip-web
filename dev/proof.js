@@ -274,13 +274,52 @@ window.UnwipProof = (function () {
   }
   // time actually recorded (pauses left out)
   const recorded = () => Date.now() - V.started - V.pausedFor - (V.paused ? Date.now() - V.pausedAt : 0);
+  // ---- screen video options (owner, 18 Dec): a countdown before it starts (and, if ticked, before it resumes), and
+  // Unwip's own notices kept out of the picture while it records. Remembered on this device.
+  const VOPTS = () => { let o = {}; try { o = JSON.parse(localStorage.getItem('unwip-video-opts') || '{}') || {}; } catch {} return { cd: [0, 3, 5, 10].includes(+o.cd) ? +o.cd : 0, cdResume: !!o.cdResume, quiet: o.quiet !== false }; };
+  const setVOpts = o => { try { localStorage.setItem('unwip-video-opts', JSON.stringify(Object.assign(VOPTS(), o))); } catch {} };
+  let counting = null;   // the countdown on screen, if any: { cancel() }
+  // a big 3, 2, 1 in the middle of the window. It's gone (and the window drawn again) before anything is recorded.
+  function countdown(secs, what) {
+    if (counting) counting.cancel();
+    return new Promise(done => {
+      const el = document.createElement('div'); el.className = 'pf-countdown'; el.setAttribute('role', 'status');
+      el.innerHTML = `<div class="pf-cd-box"><span class="pf-cd-what">${esc(what)}</span><b class="pf-cd-n">${secs}</b><button type="button" class="btn small ghost" data-cd-skip>Start now</button></div>`;
+      document.body.appendChild(el);
+      let n = secs, t = null, over = false;
+      const end = ok => { if (over) return; over = true; clearInterval(t); counting = null; el.remove(); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => done(ok), 120))); };
+      t = setInterval(() => { n--; if (n <= 0) end(true); else el.querySelector('.pf-cd-n').textContent = n; }, 1000);
+      el.querySelector('[data-cd-skip]').onclick = () => end(true);
+      counting = { cancel: () => end(false) };
+    });
+  }
+  const quietSync = () => document.body.classList.toggle('pf-quiet', !!V.rec && !V.paused && VOPTS().quiet);
   function pauseVideo(on) {
+    if (!V.rec || on === V.paused) return;
+    // resuming with a countdown: it counts first, still paused, then carries on
+    if (!on && !counting) { const o = VOPTS(); if (o.cd && o.cdResume) { countdown(o.cd, 'Resuming the screen video in').then(ok => { if (ok && V.rec && V.paused) doPause(false); }); return; } }
+    if (!on && counting) return;
+    doPause(on);
+  }
+  function doPause(on) {
     if (!V.rec || on === V.paused) return;
     try { if (on) V.rec.pause(); else V.rec.resume(); } catch (e) { console.error('video pause', e); return; }
     if (on) { V.paused = true; V.pausedAt = Date.now(); }
     else { V.paused = false; V.pausedFor += Date.now() - V.pausedAt; }
-    renderStatus();
+    renderStatus(); quietSync();
   }
+  // Ctrl+Alt+R (Cmd+Option+R): start a screen video with the settings last used; while one is recording, pause and
+  // resume it. Not AltGr+R, which types a letter on many keyboards. Nothing else in Unwip uses it.
+  const REC_KEY = () => (api.platform === 'darwin' || /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘⌥R' : 'Ctrl+Alt+R');
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || !e.altKey || e.shiftKey || e.code !== 'KeyR' || (e.getModifierState && e.getModifierState('AltGraph'))) return;
+    if (!canVideo() || isIOS()) return;
+    e.preventDefault(); e.stopPropagation();
+    if (counting) return counting.cancel();
+    if (V.rec) { const was = V.paused; pauseVideo(!V.paused); if (!was) U.toast(`Screen video paused. ${REC_KEY()} resumes it.`, '', 4000); return; }
+    if (document.querySelector('.modal-back') || V.starting) return;
+    startVideo(QUALITY[lastQ()]);
+  }, true);
 
   // ---- the "not recording" reminder (a setting per book): a big red pill while the screen isn't being recorded
   const remindOn = slug => !!(((S.settings || {}).proofRemind || {})[slug]);
@@ -380,6 +419,10 @@ window.UnwipProof = (function () {
           <div class="pf-warn"><b>⚠ Screen videos get big.</b> At ${q.label}, up to <b>${size(hour)} for every hour</b> you record: a 3-hour session can be <b>${size(hour * 3)}</b>. Make sure there’s room before a long session${api.web ? '' : ', and stop it when you’re done'}.</div>
           <div class="pf-q"><span class="pf-qh">Size</span>${['720p', '1080p'].map(z => `<label><input type="radio" name="pf-size" value="${z}"${q.size === z ? ' checked' : ''}> <b>${z}</b> · ${z === '720p' ? 'smaller files, fine on phones' : 'sharp text, for YouTube and big screens'}</label>`).join('')}</div>
           <div class="pf-q"><span class="pf-qh">Smoothness</span>${[30, 60].map(f => `<label><input type="radio" name="pf-fps" value="${f}"${q.fps === f ? ' checked' : ''}> <b>${f} fps</b> · ${f === 30 ? 'smooth, smaller files' : 'smoothest, like a game recording, bigger files'}</label>`).join('')}</div>
+          <div class="pf-q pf-opts"><span class="pf-qh">Countdown</span><div class="pf-cdrow"><select id="pf-cd" aria-label="Countdown before recording">${[[0, 'No countdown'], [3, '3 seconds'], [5, '5 seconds'], [10, '10 seconds']].map(([v, n]) => `<option value="${v}"${VOPTS().cd === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
+            <label class="check"><input type="checkbox" id="pf-cd-resume"${VOPTS().cdResume ? ' checked' : ''}${VOPTS().cd ? '' : ' disabled'}> Count down after a pause too</label></div>
+            <label class="check"><input type="checkbox" id="pf-quiet"${VOPTS().quiet ? ' checked' : ''}> Keep Unwip’s notices out of the video <span class="pf-small">(warnings still show)</span></label></div>
+          ${isIOS() ? '' : `<p class="pf-small">Shortcut: <b>${REC_KEY()}</b> starts a screen video with these settings, then pauses and resumes it. To stop, click the timer.</p>`}
           <p class="pf-small">${isIOS() ? `iPhone and iPad record the whole screen at its own size; ${q.size} sets how sharp it is kept.` : `A window smaller than ${q.size} is recorded at its own size.`}</p>
           ${info && info.free != null ? `<p class="pf-small">Free space: <b>${size(info.free)}</b>, about ${Math.max(0, Math.floor(info.free / hour))} hours at this quality. Videos are saved in <b>${esc(info.folder)}</b>.${api.platform === 'darwin' ? ' The first time, your Mac may ask you to allow screen recording for Unwip.' : ''}</p>` : ''}
           ${api.web ? `<p class="pf-small">${window.showSaveFilePicker ? 'You’ll choose where to save it first, and it’s written there as you go.' : 'This browser keeps the video in memory until you stop, then downloads it, so keep browser recordings short (under about 30 minutes).'}</p>` : ''}
@@ -393,6 +436,9 @@ window.UnwipProof = (function () {
       if (inBook) $('#pf-list', body).onclick = () => { closeDlg(); recordings(); };
       const pick = () => { const z = ($('input[name="pf-size"]:checked', body) || {}).value || q.size, f = +(($('input[name="pf-fps"]:checked', body) || {}).value || q.fps); qi = QUALITY.indexOf(qFor(z, f)); try { localStorage.setItem('unwip-video-q', QUALITY[qi].id); } catch {} draw(); };
       $$('input[name="pf-size"], input[name="pf-fps"]', body).forEach(r => r.onchange = pick);
+      const cd = $('#pf-cd', body); if (cd) cd.onchange = () => { setVOpts({ cd: +cd.value }); const r = $('#pf-cd-resume', body); if (r) r.disabled = !+cd.value; };
+      const cdr = $('#pf-cd-resume', body); if (cdr) cdr.onchange = () => setVOpts({ cdResume: cdr.checked });
+      const qt = $('#pf-quiet', body); if (qt) qt.onchange = () => setVOpts({ quiet: qt.checked });
       const vb = $('#pf-video', body); if (vb) vb.onclick = () => { closeDlg(); startVideo(QUALITY[qi], info); };
       const rm = $('#pf-remind', body); if (rm) rm.onchange = () => setRemind(rm.checked);
       saveBox(body, (d, i2) => { if (i2) { info = i2; draw(); } });
@@ -712,7 +758,10 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
   // ================================================================== SCREEN VIDEO
   const V = { rec: null, stream: null, started: 0, bytes: 0, writer: null, parts: null, path: '', timer: 0, type: '', book: '', paused: false, pausedAt: 0, pausedFor: 0 };
   async function startVideo(q, info) {
-    if (!canVideo()) return;
+    if (!canVideo() || V.rec || V.starting) return;
+    V.starting = true; try { await startVideo2(q, info); } finally { V.starting = false; }
+  }
+  async function startVideo2(q, info) {
     const type = videoType(); if (!type) { U.toast('This computer can’t record video here.', 'warn'); return; }
     const ext = /mp4/.test(type) ? 'mp4' : 'webm';
     V.book = S.project ? S.project.title : 'Unwip';
@@ -738,7 +787,7 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
       else if (window.showSaveFilePicker) { const h = await window.showSaveFilePicker({ suggestedName: name + '.' + ext, types: [{ description: 'Video', accept: { [type.split(';')[0]]: ['.' + ext] } }] }); V.writer = await h.createWritable(); V.path = h.name; }
       else V.parts = [];
     } catch (e) { stream.getTracks().forEach(t => t.stop()); if (e && e.name !== 'AbortError') U.toast('Couldn’t start the video file: ' + esc(e.message || e), 'warn'); return; }
-    V.stream = stream; V.bytes = 0; V.type = type; V.started = Date.now(); V.paused = false; V.pausedFor = 0;
+    V.stream = stream; V.bytes = 0; V.type = type; V.paused = false; V.pausedFor = 0;
     // iPhone and iPad were asked with nothing extra (see above), so the frame rate is asked for now; then the bitrate
     // fits the screen that was given (fitBps)
     const track = stream.getVideoTracks()[0];
@@ -758,12 +807,21 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
       }).catch(err => console.error('video chunk', err));
     };
     rec.onstop = () => { queue.then(finishVideo); };
-    stream.getVideoTracks()[0].addEventListener('ended', () => stopVideo());
+    // the countdown, if one is set: nothing is recorded until it's gone from the window
+    const o = VOPTS();
+    if (o.cd) {
+      const ok = await countdown(o.cd, 'Screen video starts in');
+      if (!ok || track.readyState === 'ended') { stream.getTracks().forEach(t => t.stop()); V.stream = null; try { if (V.writer) { await V.writer.abort(); V.writer = null; } else if (!V.parts && api.videoEnd) await api.videoEnd(); } catch {} V.parts = null; U.toast('The screen video wasn’t started.', '', 3000); return; }
+    }
+    track.addEventListener('ended', () => stopVideo());
+    V.started = Date.now();
     rec.start(4000);
     V.rec = rec;
     V.timer = setInterval(renderStatus, 1000);
-    renderStatus();
-    U.toast(`Screen video recording. Click the timer (<b>${clock(0)}</b>) at any time to pause or stop. It keeps going in other books, Build and Play.`, '', 6000);
+    renderStatus(); quietSync();
+    // the "it's recording" notice would be the first thing in the video (owner, 18 Dec): with notices kept out, the
+    // timer turning red says it instead
+    if (!o.quiet) U.toast(`Screen video recording. Click the timer (<b>${clock(0)}</b>) at any time to pause or stop. It keeps going in other books, Build and Play.`, '', 6000);
   }
   // web: a screen video lives in memory until it's stopped, so closing the tab first would lose it: the browser asks
   window.addEventListener('beforeunload', e => { if (V.rec && V.parts) { e.preventDefault(); e.returnValue = ''; } });
@@ -771,7 +829,7 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
   async function finishVideo() {
     clearInterval(V.timer);
     const was = { bytes: V.bytes, path: V.path, secs: Math.round(recorded() / 1000) };
-    V.rec = null; V.stream = null; V.paused = false;
+    V.rec = null; V.stream = null; V.paused = false; quietSync(); if (counting) counting.cancel();
     try {
       if (V.parts && isIOS() && !window.UnwipNative && navigator.canShare) {
         // iPhone and iPad in the browser (owner, 18 Dec): a download could open the video over Unwip, and coming back
@@ -842,5 +900,5 @@ ${PLAYER_CSS()}`;
   // the app's own copy of the player styles
   { const st = document.createElement('style'); st.textContent = PLAYER_CSS().replace(/var\(--ink\)/g, 'var(--text)'); document.head.appendChild(st); }
 
-  return { open, saveBox, renderStatus, recordings, play, setReplay, setRemind, pauseVideo, isOn: () => R.on, flush, stopVideo, saveReport, timelapse, startVideo, loadSessions, QUALITY, fitBps, _engine: ENGINE, _R: R, _V: V };
+  return { VOPTS, setVOpts, countdown, open, saveBox, renderStatus, recordings, play, setReplay, setRemind, pauseVideo, isOn: () => R.on, flush, stopVideo, saveReport, timelapse, startVideo, loadSessions, QUALITY, fitBps, _engine: ENGINE, _R: R, _V: V };
 })();

@@ -1336,6 +1336,10 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .mp-brush input { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 96px; }
 .mp-brush-ic { font-size: 18px; line-height: 1; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
 .mp-brush-n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mp-brush-shape { display: flex; gap: 3px; margin-top: 2px; }
+.mp-brush-shape button { width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card, transparent); cursor: pointer; }
+.mp-brush-shape button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.mp-brush-shape i { display: block; width: 11px; height: 11px; background: currentColor; opacity: .75; } .mp-brush-shape i.bs-round { border-radius: 50%; }
 .mp-tool svg { display: block; margin: auto; }
 .mp-tabs { display: flex; gap: 4px; padding: 6px 14px 0; border-bottom: 1px solid var(--line); background: var(--bg); overflow-x: auto; }
 .mp-tab { border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; padding: 5px 14px; background: var(--panel); color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; }
@@ -2547,6 +2551,13 @@ body.book-font .doc-synopsis, body.book-font .ol-syn, body.book-font .ck-card, b
 .pf-warn { background: rgba(214, 69, 53, .08); border: 1px solid rgba(214, 69, 53, .35); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; }
 .pf-q { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
 .pf-q label { cursor: pointer; }
+.pf-cdrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .pf-cdrow select { min-height: 32px; }
+/* the countdown before a screen video: big, in the middle, gone before anything is recorded */
+.pf-countdown { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; background: rgba(0,0,0,.28); }
+.pf-cd-box { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 40px 18px; border-radius: 18px; background: var(--paper); color: var(--text); box-shadow: var(--shadow); }
+.pf-cd-what { font-size: 14px; color: var(--muted); } .pf-cd-n { font: 700 96px/1 var(--ui); font-variant-numeric: tabular-nums; }
+/* while a screen video records, Unwip's own notices stay out of the picture (warnings still show) */
+body.pf-quiet .toasts .toast:not(.warn):not(.with-action) { display: none; }
 .pf-qh { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #888); }
 .pf-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
 .pf-small { font-size: 13px; color: var(--muted); }
@@ -2666,6 +2677,9 @@ body.book-font .doc-synopsis, body.book-font .ol-syn, body.book-font .ck-card, b
 .bm-row { display: grid; grid-template-columns: minmax(120px, 1fr) 150px 2fr auto; gap: 8px; align-items: center; }
 .bm-row:not(:has(select)) { grid-template-columns: minmax(120px, 1fr) 2.2fr auto; }
 .bm-name { font-weight: 600; }
+.bm-row.bm-row-el, .bm-row.bm-row-el:not(:has(select)) { grid-template-columns: auto minmax(120px, 1fr) 2.2fr auto; }
+.bm-sym { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); cursor: pointer; }
+.bm-sym:hover { border-color: var(--accent); } .bm-sym svg { width: 30px; height: 30px; }
 .bm-rules { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .bm-rule { display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
 .bm-rule.off .bm-rt { opacity: .45; }
@@ -2902,11 +2916,6 @@ body.writer .pf-remind { bottom: 18px; }
 .cs-dlg.sheet-only .cs-name, .cs-dlg.sheet-only .cs-single-f { display: none; }
 
 /* moving from the old web address to unwip.app */
-.mv-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px auto 0; max-width: 980px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--line); font-size: 14px; }
-.mv-banner > span { flex: 1; min-width: 220px; }
-.mv-banner.hidden { display: none; }
-.mv-dlg .mv-steps { background: var(--panel); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
-.mv-dlg .mv-steps ol { margin: 6px 0 0; padding-left: 20px; }
 .sy-note.sy-alert { background: #fff4d6; color: #6b4d00; border: 1px solid #f0d58a; border-radius: 10px; padding: 10px 14px; }
 :root[data-theme="dark"] .sy-note.sy-alert { background: #3a3020; color: #f3dca0; border-color: #6b5a2c; }
 .bm-howto { border-color: var(--accent, #5b7bd5); }
@@ -3806,7 +3815,13 @@ body.kit-pipetting #bd-main .kit-host, body.kit-pipetting #bd-main .kit-host *, 
 .kit-item-head { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 8px; cursor: pointer; }
 .kit-item-ic { width: 28px; height: 28px; flex: none; color: var(--text); } .kit-item-ic svg { width: 28px; height: 28px; }
 .kit-item-n { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kit-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid rgba(0,0,0,.3); flex: none; }
+/* every list of things you've added (symbols on a shield, a sigil…) opens and closes the same way: an arrow that
+   points down when open and sideways when closed, and a proper × to remove (owner, 18 Dec) */
+.kit-item-head::before { content: ""; flex: none; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--card, transparent) no-repeat center / 10px 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 1.5 7 5 3 8.5' fill='none' stroke='%23777' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); transition: transform .12s; }
+.kit-item.on > .kit-item-head::before { transform: rotate(90deg); }
+.kit-x { flex: none; width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.kit-x:hover { background: color-mix(in srgb, #d64545 12%, transparent); color: #d64545; border-color: color-mix(in srgb, #d64545 35%, transparent); }
+@media (pointer: coarse) { .kit-x { width: 40px; height: 40px; } .kit-item-head::before { width: 28px; height: 28px; } }
 .kit-item-body { padding: 2px 10px 10px; }
 .kit-item-body .ar-sw { margin: 4px 0 8px; }
 .kit-sl { display: block; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
@@ -4106,10 +4121,9 @@ body.litrpg .editor p.lit-sys.lit-plain, body.litrpg #editor p.lit-sys.lit-plain
 .fog-btn { flex: none; display: flex; align-items: center; gap: 5px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); background: var(--panel-2); border: 1px solid transparent; border-radius: 8px; padding: 4px 9px; min-height: 30px; cursor: pointer; }
 .fog-btn:hover { color: var(--text); }
 .fog-btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-body.detailed .fog-btn { display: none; }
 .fog-panel { display: none; }
 html.fog-on .fog-panel { display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 12px; overflow: auto; flex: 1; min-height: 0; }
-html.fog-on #binder-tree, html.fog-on #plan-nav { display: none !important; }
+html.fog-on #binder-tree, html.fog-on #plan-nav, html.fog-on #plan-lore { display: none !important; }
 html.fog-hide-total #st-project, html.fog-hide-total #st-project + .st-dot { display: none; }
 .fog-cap { font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--faint, var(--muted)); padding: 8px 6px 2px; }
 .fog-row { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; font: inherit; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 7px 8px; cursor: pointer; }
@@ -4444,3 +4458,25 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .bp-sheetbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
 .bp-sheetbar label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .bp-sheetbar select { height: auto; min-height: 32px; line-height: normal; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--text); font: inherit; }
+
+/* LitRPG ledger: how often a skill or item is used, and its page (a beta tester, 19 Dec) */
+.lg-uses { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.lg-uses.none { color: #b4552d; }
+.lg-pg { white-space: nowrap; text-align: right; }
+
+/* Character sheet: the book's lead character (a beta tester, 19 Dec) */
+.cs-lead-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: 13px; }
+.cs-lead-ask .hint { flex-basis: 100%; margin: 0; }
+.cs-lead { white-space: nowrap; }
+.lg-who { color: var(--muted); font-weight: 400; margin-left: 4px; }
+@media (max-width: 700px) {
+  .bm-row.bm-row-el, .bm-row.bm-row-el:not(:has(select)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .bm-row.bm-row-el .bm-sym { grid-column: 1; grid-row: 1; }
+  .bm-row.bm-row-el .bm-name { grid-column: 2; grid-row: 1; }
+  .bm-row.bm-row-el .icon-btn { grid-column: 3; grid-row: 1; }
+  .bm-row.bm-row-el .bm-what { grid-column: 1 / -1; grid-row: 2; }
+}
+/* the remove buttons in the magic system match the ones on symbol lists (bigger, red on hover) */
+.bm-page button.icon-btn.small[title^="Remove"] { width: 32px; height: 32px; font-size: 20px; border-radius: 8px; display: grid; place-items: center; padding: 0; }
+.bm-page button.icon-btn.small[title^="Remove"]:hover { background: color-mix(in srgb, #d64545 12%, transparent); color: #d64545; }
+.help-keynote { margin: 0 0 12px; font-size: 13px; color: var(--muted); }

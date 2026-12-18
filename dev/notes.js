@@ -352,11 +352,14 @@ window.UnwipNotes = (function () {
   // ---- keyboard, menu, toolbar
   document.addEventListener('keydown', e => {
     if (!((e.ctrlKey || e.metaKey) && e.altKey) || e.shiftKey || !S.project) return;
+    // AltGr (the right-hand Alt on many keyboards) reads as Ctrl+Alt and types a letter: µ on a German keyboard is
+    // AltGr+M, and it added a comment instead (shortcut check, 19 Dec)
+    if (e.getModifierState && e.getModifierState('AltGraph')) return;
     const k = e.code === 'KeyM' ? 'm' : e.code === 'KeyF' ? 'f' : e.key.toLowerCase();   // on a Mac, Option changes the letter (Option+M is µ)
     if (k === 'm') { e.preventDefault(); addComment(); }
     else if (k === 'f') { e.preventDefault(); addFootnote(); }
   }, true);
-  if (U.api.onNoteCmd) U.api.onNoteCmd(what => { if (what === 'image') { const b = document.getElementById('btn-image'); if (b) b.click(); return; } (what === 'comment' ? addComment : addFootnote)(); });
+  if (U.api.onNoteCmd) U.api.onNoteCmd(what => { if (what === 'image') { const b = document.getElementById('btn-image'); if (b) b.click(); return; } if (what === 'charsheet') { U.sheetFromSelection && U.sheetFromSelection('characters'); return; } (what === 'comment' ? addComment : addFootnote)(); });
   $('#btn-notes').innerHTML = I.comment + '<span class="np-badge hidden" id="np-count"></span>';
   $('#btn-notes').onclick = () => open();
   $('#np-close').onclick = () => open(false);

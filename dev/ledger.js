@@ -10,6 +10,7 @@ window.UnwipLedger = (function () {
   const U = window.__unwip; if (!U) return null;
   const { $, $$, esc, fmt, S } = U;
 
+  const USABLE = /^(skill|spell|ability|perk|trait|item)$/;   // things a character can use; titles, classes and achievements aren't counted as unused
   const KINDS = { skill: 'Skills', spell: 'Spells', ability: 'Abilities', perk: 'Perks', trait: 'Traits', item: 'Items', title: 'Titles', class: 'Classes', achievement: 'Achievements', quest: 'Quests' };
   const RESOURCE = /^(hp|mp|sp|health|mana|stamina|energy|xp|exp|experience|gold|coins?|credits?|hunger|thirst|durability)$/i;
   // stats that count even on their own line, outside a status block ([Strength: 14] in the middle of a scene). Any
@@ -49,11 +50,15 @@ window.UnwipLedger = (function () {
           let g;
           if ((g = /^(?:status|character|name)\s*[:\-–—]\s*([^:\d][^:]{0,40})$/i.exec(m)) && !/\d/.test(g[1])) { if (NAMEISH(g[1])) { flush(); who = nice(g[1]); if (!main) main = who; } continue; }
           if (/^status$/i.test(m)) continue;
-          if ((g = GET.exec(m))) {
+          // [Paige: New Skill Acquired: Beans]: a name in front gives it to that character (the lead gets the rest)
+          let named = '';
+          if (!GET.test(m) && (g = /^([^:\[\]]{1,40}):\s*(.+)$/.exec(m)) && NAMEISH(g[1]) && GET.test(g[2])) named = nice(g[1]);
+          if ((g = GET.exec(named ? m.slice(m.indexOf(':') + 1).trim() : m))) {
             const kind = g[1].toLowerCase(), rest = g[2].toLowerCase(), name = nice(g[3].replace(/[.!]+$/, ''));
             if (!name || name.length > 60) continue;
-            const k = kind + '|' + keyOf(name);
-            if (!got.has(k)) got.set(k, { kind, name, ch: ci, text: m, done: null, who: who || main });   // who: for character sheets
+            const owner = named || who || main;
+            const k = kind + '|' + keyOf(name) + (named || who ? '|' + keyOf(owner) : '');   // two named characters can each gain the same skill
+            if (!got.has(k)) got.set(k, { kind, name, ch: ci, text: m, done: null, who: owner });   // who: for character sheets
             if (kind === 'quest' && /complet|finish|done/.test(rest + ' ' + m.toLowerCase())) got.get(k).done = ci;
             continue;
           }
@@ -107,6 +112,23 @@ window.UnwipLedger = (function () {
       const early = prose.slice(0, g.ch).findIndex(t => re.test(t));
       if (early >= 0) { g.early = early; flags.push({ type: 'early', g, msg: `“${g.name}” is mentioned in ${chs[early].title || 'chapter ' + (early + 1)}, before it’s ${g.kind === 'item' ? 'obtained' : 'acquired'} in ${chs[g.ch].title || 'chapter ' + (g.ch + 1)}`, ci: early }); }
     }
+    // How often each skill, spell and item comes up in the story after it's gained (a beta tester, 19 Dec: "I'd give
+    // someone a new ability and then they'd just never use it"). Counted in the prose only, not in [messages], by its
+    // name and, when it has a page (Items, Classes & skills, any section with sheets), that page's other names too.
+    const N = window.FolioNames, entries = (N && N.entries) || [];
+    for (const g of got.values()) {
+      if (g.kind === 'quest') continue;
+      const e = entries.find(x => x.kind !== 'Character' && x.text.toLowerCase() === g.name.toLowerCase());
+      g.page = e ? e.sheetId : null;
+      const names = [...new Set([g.name, ...(g.page && N.namesFor ? N.namesFor(g.page) : [])])].filter(x => x && x.length > 1);
+      const re = N && N.matcher ? N.matcher(names) : null; if (!re) continue;
+      const reI = new RegExp(re.source, 'giu');
+      g.uses = 0; g.usedIn = [];
+      for (let ci = g.ch; ci < prose.length; ci++) { const k = (prose[ci].match(reI) || []).length; if (k) { g.uses += k; g.usedIn.push({ ci, k }); } }
+      // gained and never mentioned again, with at least one chapter written after it
+      if (USABLE.test(g.kind) && !g.uses && g.ch < chs.length - 1 && g.name.length >= 3)
+        flags.push({ type: 'unused', g, msg: `“${g.name}” (${g.kind}) is ${g.kind === 'item' ? 'obtained' : 'gained'} in ${chs[g.ch].title || 'chapter ' + (g.ch + 1)} and never comes up again` });
+    }
     return { chs, stats: [...stats.values()].filter(s => s.values.length), got: [...got.values()], flags };
   }
   function add(stats, who, label, v, max, ci, order, text) {
@@ -116,6 +138,17 @@ window.UnwipLedger = (function () {
     if (last && last.ci === ci && last.v === v && last.max === max) return;   // the same value again in the same chapter
     st.values.push({ ci, order, v, max, text });
   }
+
+  // where a skill's or item's page belongs: Items, or the first section with sheets named for classes, skills or magic
+  function sectionFor(kind) {
+    const b = (S.project && S.project.binder) || [];
+    if (kind === 'item') return b.find(r => r.kind === 'items') || null;
+    if (!USABLE.test(kind) && kind !== 'class') return null;   // titles and achievements have no page of their own
+    return b.find(r => r.custom && /skill|class|spell|abilit|magic|power|perk|trait/i.test(r.title || '')) || null;
+  }
+
+  // the book's lead character (charsheet.js: project.leads), who gets the [messages] that name nobody
+  function leadName() { const id = S.project && Array.isArray(S.project.leads) ? S.project.leads[0] : null, f = id && U.findNode(id); return f ? f.node.title || '' : ''; }
 
   // ---- going to a place in the book
   async function goTo(ci, text) {
@@ -148,23 +181,31 @@ window.UnwipLedger = (function () {
       body.innerHTML = `
         <div class="lg-tabs" role="tablist">${[['check', `To check${R.flags.length ? ` (${R.flags.length})` : ''}`], ['stats', `Stats (${R.stats.length})`], ['got', `Skills & items (${R.got.length})`]].map(([k, l]) => `<button type="button" class="chip ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
         <div class="lg-body">${
-          tab === 'check' ? (R.flags.length ? `<p class="hint">Not always mistakes (a curse can lower a stat, a skill can be foreshadowed), but worth a look. Click one to go there.</p><div class="lg-list">${R.flags.map((f, i) => `<button type="button" class="lg-flag ${f.type}" data-flag="${i}"><span>${f.type === 'early' ? '👁' : f.type === 'down' ? '↓' : '↑'}</span><span>${esc(f.msg)}<small>${f.type === 'early' ? '' : esc(chName(f.a.ci)) + ' → ' + esc(chName(f.b.ci))}</small></span></button>`).join('')}</div>`
-            : R.stats.length || R.got.length ? '<p class="lg-ok">✓ Nothing to check: every stat change has a level-up or a [+N] to explain it, and nothing turns up before it’s acquired.</p>' : emptyHelp())
-          : tab === 'stats' ? (R.stats.length ? who.map(w => `${who.length > 1 || w ? `<h4>${esc(w || 'Main character')}</h4>` : ''}<table class="lg-table"><tbody>${R.stats.filter(s => s.who === w).map((st, i) => `<tr><th>${esc(st.label)}</th><td>${spark(st, R.chs.length)}</td><td class="lg-vals">${st.values.map(v => `<button type="button" class="link-btn" data-go="${v.ci}" data-text="${esc('[' + v.text + ']')}" title="${esc(chName(v.ci))}">${v.max != null ? `${fmt(v.v)}/${fmt(v.max)}` : fmt(v.v)}</button>`).join(' → ')}</td></tr>`).join('')}</tbody></table>`).join('') : emptyHelp())
-          : (R.got.length ? Object.entries(groups).map(([k, list]) => `<h4>${esc(KINDS[k] || k)}</h4><table class="lg-table"><tbody>${list.map(g => `<tr><th>${esc(g.name)}${g.kind === 'quest' ? (g.done != null ? ' <span class="lg-done">✓ complete</span>' : ' <span class="lg-open">open</span>') : ''}</th><td><button type="button" class="link-btn" data-go="${g.ch}" data-text="${esc('[' + g.text + ']')}">${esc(chName(g.ch))}</button>${g.done != null && g.done !== g.ch ? ` → done in ${esc(chName(g.done))}` : ''}${g.early != null ? ` <span class="lg-warn" title="Mentioned before this">👁 ${esc(chName(g.early))}</span>` : ''}</td></tr>`).join('')}</tbody></table>`).join('') : emptyHelp())
+          tab === 'check' ? (R.flags.length ? `<p class="hint">Not always mistakes (a curse can lower a stat, a skill can be foreshadowed or saved for later), but worth a look. Click one to go there.</p><div class="lg-list">${R.flags.map((f, i) => `<button type="button" class="lg-flag ${f.type}" data-flag="${i}"><span>${f.type === 'early' ? '👁' : f.type === 'unused' ? '∅' : f.type === 'down' ? '↓' : '↑'}</span><span>${esc(f.msg)}<small>${f.type === 'early' || f.type === 'unused' ? '' : esc(chName(f.a.ci)) + ' → ' + esc(chName(f.b.ci))}</small></span></button>`).join('')}</div>`
+            : R.stats.length || R.got.length ? '<p class="lg-ok">✓ Nothing to check: every stat change has a level-up or a [+N] to explain it, nothing turns up before it’s acquired, and every skill and item gained comes up again.</p>' : emptyHelp())
+          : tab === 'stats' ? (R.stats.length ? who.map(w => `${who.length > 1 || w ? `<h4>${esc(w || leadName() || 'Main character')}</h4>` : ''}<table class="lg-table"><tbody>${R.stats.filter(s => s.who === w).map((st, i) => `<tr><th>${esc(st.label)}</th><td>${spark(st, R.chs.length)}</td><td class="lg-vals">${st.values.map(v => `<button type="button" class="link-btn" data-go="${v.ci}" data-text="${esc('[' + v.text + ']')}" title="${esc(chName(v.ci))}">${v.max != null ? `${fmt(v.v)}/${fmt(v.max)}` : fmt(v.v)}</button>`).join(' → ')}</td></tr>`).join('')}</tbody></table>`).join('') : emptyHelp())
+          : (R.got.length ? Object.entries(groups).map(([k, list]) => `<h4>${esc(KINDS[k] || k)}</h4><table class="lg-table"><tbody>${list.map(g => `<tr><th>${esc(g.name)}${g.who && g.kind !== 'quest' ? ` <small class="lg-who">${esc(g.who)}</small>` : ''}${g.kind === 'quest' ? (g.done != null ? ' <span class="lg-done">✓ complete</span>' : ' <span class="lg-open">open</span>') : ''}</th><td><button type="button" class="link-btn" data-go="${g.ch}" data-text="${esc('[' + g.text + ']')}">${esc(chName(g.ch))}</button>${g.done != null && g.done !== g.ch ? ` → done in ${esc(chName(g.done))}` : ''}${g.early != null ? ` <span class="lg-warn" title="Mentioned before this">👁 ${esc(chName(g.early))}</span>` : ''}</td>${g.kind === 'quest' ? '<td></td><td></td>' : `<td class="lg-uses${g.uses ? '' : ' none'}" title="${g.uses ? esc(g.usedIn.map(u => `${chName(u.ci)}: ${u.k}`).join(', ')) : 'Not mentioned in the story since'}">${g.uses == null ? '' : g.uses ? `used ${g.uses}× in ${g.usedIn.length} chapter${g.usedIn.length === 1 ? '' : 's'}` : USABLE.test(g.kind) ? 'not used yet' : ''}</td><td class="lg-pg">${g.page ? `<button type="button" class="link-btn" data-page="${esc(g.page)}">Its page</button>` : sectionFor(g.kind) ? `<button type="button" class="link-btn" data-mk="${R.got.indexOf(g)}" title="Make a page for it in ${esc(sectionFor(g.kind).title)}">+ Page</button>` : ''}</td>`}</tr>`).join('')}</tbody></table>`).join('') : emptyHelp())
         }</div>
         ${R.stats.length || R.got.length ? `<details class="lg-how"><summary>What counts as a ledger entry?</summary>${howText()}</details>` : ''}`;
       $$('[data-tab]', body).forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
       $$('[data-go]', body).forEach(b => b.onclick = () => goTo(+b.dataset.go, b.dataset.text));
-      $$('[data-flag]', body).forEach(b => b.onclick = () => { const f = R.flags[+b.dataset.flag]; if (f.type === 'early') goTo(f.ci, f.g.name); else goTo(f.b.ci, '[' + f.b.text + ']'); });
+      $$('[data-flag]', body).forEach(b => b.onclick = () => { const f = R.flags[+b.dataset.flag]; if (f.type === 'early') goTo(f.g.early != null ? f.g.early : f.ci, f.g.name); else if (f.type === 'unused') goTo(f.g.ch, '[' + f.g.text + ']'); else goTo(f.b.ci, '[' + f.b.text + ']'); });
+      // a skill's or item's own page: open it, or make it (in Items, or the section for classes and skills)
+      $$('[data-page]', body).forEach(b => b.onclick = () => { const id = b.dataset.page; $$('.modal-back').forEach(m => { const x = m.querySelector('.m-foot .btn'); if (x) x.click(); }); U.openDoc(id); });
+      $$('[data-mk]', body).forEach(b => b.onclick = async () => {
+        const g = R.got[+b.dataset.mk], root = sectionFor(g.kind); if (!root || !U.quickSheet) return;
+        b.disabled = true; const r = await U.quickSheet(g.name, root); if (!r) { b.disabled = false; return; }
+        g.page = r.id; U.toast(`Made a page for <b>${esc(g.name)}</b> in ${esc(root.title)}.`); draw();
+      });
     };
     // what the ledger reads (beta, 6 Dec: "a little explainer … what text gets parsed as a ledger entry"), always one click away
     const howText = () => `<ul class="lg-howlist">
         <li><b>Only text in square brackets</b> on its own line or in a sentence: <b>[Strength: 14]</b>. Plain sentences like “his strength rose” aren’t read.</li>
         <li><b>Stats:</b> a name and a number, <b>[Agility: 12]</b>, <b>[HP: 40/50]</b>, or a change, <b>[+2 Agility]</b>. Level-ups: <b>[Level Up! You are now Level 7]</b>.</li>
         <li><b>Skills, spells, items, titles, classes and quests:</b> the word, then a colon and the name: <b>[New Skill Acquired: Shadow Step]</b>, <b>[Item Obtained: Rusty Key]</b>, <b>[Quest Complete: The Lost Cat]</b>.</li>
-        <li><b>Several characters:</b> start a block with <b>[Status: Ace]</b> and the stats under it belong to Ace.</li>
-        <li><b>To check</b> lists a stat that changes with no level-up or [+N] to explain it, and anything used before it’s acquired. Not always mistakes, just worth a look.</li></ul>`;
+        <li><b>Several characters:</b> start a block with <b>[Status: Ace]</b> and the stats under it belong to Ace, or put the name in front: <b>[Ace: New Skill Acquired: Shadow Step]</b>. Messages that name nobody belong to the book’s lead character (tick Lead character on their character sheet).</li>
+        <li><b>To check</b> lists a stat that changes with no level-up or [+N] to explain it, anything used before it’s acquired, and a skill, spell or item that’s gained and never comes up again. Not always mistakes, just worth a look.</li>
+        <li><b>Used</b> counts how often a skill, spell or item is named in the story (not in [messages]) from the chapter it’s gained. If it has a page in Items or Classes &amp; skills, that page’s Aliases count too.</li></ul>`;
     const emptyHelp = () => `<p class="hint">No system messages found yet. The ledger reads anything in square brackets, like <b>[Strength: 14]</b>, <b>[HP: 40/50]</b>, <b>[Level Up! You are now Level 7]</b>, <b>[+2 Agility]</b>, <b>[New Skill Acquired: Shadow Step]</b>, <b>[Item Obtained: Rusty Key]</b> or <b>[Quest Complete: The Lost Cat]</b>. Put stats in a block that starts <b>[Status: Ace]</b> to keep them for one character.</p>`;
     const p = U.modal({ title: 'LitRPG ledger', body, wide: true, buttons: [{ label: 'Close', value: null, kind: 'primary' }] });
     try { R = await scan(); draw(); } catch (e) { console.error(e); body.innerHTML = '<p class="hint">Something went wrong reading the book.</p>'; }

@@ -217,7 +217,7 @@
           <div class="bs-grid"><label>Name<input data-d="name" value="${esc(d.name)}" placeholder="e.g. Halvorsen Dynamics"></label><label>Designation<input data-d="desig" value="${esc(d.desig)}" placeholder="e.g. Security Division"></label><label>Code<input data-d="code" value="${esc(d.code)}" placeholder="e.g. HD-07"></label></div></section>
         <section class="bm-card"><h2>Frame</h2><div class="chip-row">${Object.entries(FRAMES).map(([k, v]) => `<button type="button" class="chip ${d.frame === k ? 'on' : ''}" data-frame="${k}">${v}</button>`).join('')}</div>
           <div class="in-toggles"><label class="check"><input type="checkbox" data-t="double" ${d.double ? 'checked' : ''}> Inner line</label><label class="check"><input type="checkbox" data-t="ticks" ${d.ticks ? 'checked' : ''}> Marks</label><label class="check"><input type="checkbox" data-t="panel" ${d.panel ? 'checked' : ''}> Background</label></div>
-          <label class="in-w">Line weight <input type="range" data-d="weight" min="2" max="12" step="0.5" value="${d.weight}"></label></section>
+          <label class="in-w">Line weight <small data-v="weight">${(+d.weight).toFixed(1)}</small><input type="range" data-d="weight" min="2" max="12" step="0.5" value="${d.weight}"></label></section>
         <section class="bm-card"><h2>Pattern</h2><div class="chip-row">${Object.entries(PATTERNS).map(([k, v]) => `<button type="button" class="chip ${(d.pattern || 'none') === k ? 'on' : ''}" data-pat="${k}">${v}</button>`).join('')}</div></section>
         <section class="bm-card"><h2>Extras</h2><div class="in-toggles">${EXTRAS.map(([k, v]) => `<label class="check"><input type="checkbox" data-t="${k}" ${d[k] ? 'checked' : ''}> ${v}</label>`).join('')}</div>
           <div class="bs-grid in-reads"><label>Left readout<input data-d="readL" value="${esc(d.readL || '')}" placeholder="e.g. HX-11 // NETWORK OPS" maxlength="34"></label><label>Right readout<input data-d="readR" value="${esc(d.readR || '')}" placeholder="e.g. 0x7AC4A25C" maxlength="34"></label></div>
@@ -225,7 +225,7 @@
           <label class="in-w">Rank chevrons <select data-d="rank">${[0, 1, 2, 3].map(n => `<option value="${n}" ${+d.rank === n ? 'selected' : ''}>${n || 'None'}</option>`).join('')}</select></label></section>
         <section class="bm-card"><h2>Symbol</h2><div id="in-symbols"></div>
           <label class="in-w">Size <small data-v="symScale">${Math.round((+d.symScale || 1) * 100)}%</small><input type="range" data-d="symScale" min="0.5" max="1.5" step="0.01" value="${d.symScale || 1}"></label>
-          <label class="in-w">Turn <small data-v="symRot">${Math.round(+d.symRot || 0)}°</small><input type="range" data-d="symRot" min="-180" max="180" step="5" value="${Math.round(+d.symRot || 0)}"></label>
+          <label class="in-w">Turn <small data-v="symRot">${Math.round(+d.symRot || 0)}°</small><input type="range" data-d="symRot" class="kit-zero" title="Snaps to 0° near the middle. Double-click to reset." min="-180" max="180" step="5" value="${Math.round(+d.symRot || 0)}"></label>
           <p class="bm-help">Tap the symbol on the picture for its handles: the corner one sizes it, the round one turns it.</p></section>
         <section class="bm-card"><h2>Colours</h2><div class="chip-row">${Object.entries(SCHEMES).map(([k, v]) => `<button type="button" class="chip in-sch ${d.scheme === k && !d.custom ? 'on' : ''}" data-sch="${k}"><i style="background:${v.bg}"></i><i style="background:${v.main}"></i><i style="background:${v.acc}"></i>${v.name}</button>`).join('')}</div>
           <div class="in-cols">${[['bg', 'Background'], ['main', 'Lines'], ['acc', 'Accent']].map(([k]) => `<div data-col="${k}"></div>`).join('')}</div></section>
@@ -259,7 +259,7 @@
   function wire() {
     box.oninput = e => {
       const t = e.target, d = it.data;
-      if (t.dataset.d) { d[t.dataset.d] = t.type === 'range' || t.dataset.d === 'rank' ? +t.value : t.value; if (t.dataset.d === 'name' && (!it.title || it.title === 'Untitled')) it.title = t.value; if (t.dataset.d === 'symScale' || t.dataset.d === 'symRot') syncSliders(); }
+      if (t.dataset.d) { d[t.dataset.d] = t.type === 'range' || t.dataset.d === 'rank' ? +t.value : t.value; if (t.dataset.d === 'name' && (!it.title || it.title === 'Untitled')) it.title = t.value; if (t.dataset.d === 'symScale' || t.dataset.d === 'symRot') syncSliders(); if (t.dataset.d === 'weight') { const v = box.querySelector('small[data-v="weight"]'); if (v) v.textContent = (+t.value).toFixed(1); } }
       else if (t.dataset.t) d[t.dataset.t] = t.checked;
       else return;
       save(); shot();

@@ -64,7 +64,9 @@ window.UnwipCmtTags = (function () {
     box.innerHTML = PALETTE.map(a => `<button type="button" class="th-acc ${cur === a ? 'on' : ''}" data-a="${a}" style="--a:${a}" title="${a}"></button>`).join('') +
       `<label class="th-custom" title="Pick any colour"><input type="color" value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : '#4a6fb5'}"> Custom</label>`;
     anchor.after(box);
-    const done = c => { setColour(tag, c); box.remove(); onDone && onDone(); };
+    // wait for the colour to be saved before redrawing: the list used to redraw first and show the old colour until
+    // the window was reopened (a beta tester, 18 Dec)
+    const done = async c => { box.remove(); await setColour(tag, c); onDone && onDone(); };
     $$('.th-acc', box).forEach(b => b.onclick = () => done(b.dataset.a));
     $('input', box).onchange = e => done(e.target.value);
     return box;

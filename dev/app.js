@@ -567,11 +567,16 @@
     if (S.brk && S.brk.then) stopBreak();   // rounds belong to the book; a break timer on its own keeps going
     await flushSplit(); $('#split-pane').classList.add('hidden'); $('#btn-split').classList.remove('on'); S.splitId = null;
     setRevise(false);
+    { const busy = S.saveBusy; if (busy) await busy.catch(() => {}); }   // a save made while typing that's still being written
     await flushSave();
     if (S.slug && api.popoutClose && S.popped && S.popped.size) await api.popoutClose(S.slug).catch(() => {});
     if (troubleRetry && !(await confirmBox('Not saved yet', 'Unwip still can’t save this book (the warning at the top says why). If you leave now, Unwip keeps trying in the background while it stays open, but it’s safest to fix the problem first.', 'Leave anyway'))) return false;
-    if (S.metaTimer && S.slug) await saveMetaNow().catch(() => {});   // a rename or move made just before leaving
+    // a rename or move made just before leaving, or word counts from a save made while typing (they were lost when
+    // you left the book mid-save: the words were kept, the count wasn't. Owner, 18 Dec)
+    clearTimeout(S.metaPause);
+    if ((S.metaTimer || S.metaWaiting) && S.slug) await saveMetaNow().catch(() => {});
     if (S.slug) await api.backup(S.slug).catch(() => {});
+    if (S.dirty && S.slug && S.docId) { await flushSave(); if (S.metaWaiting || S.metaTimer) await saveMetaNow().catch(() => {}); }   // a key pressed while the book was closing (19 Dec)
     clearInterval(S.backupTimer);
     emit('leave');
     releaseBook();
@@ -935,6 +940,43 @@
     renderBinder();
     const row = $(`.tree-row[data-id="${node.id}"]`);
     if (row) { row.scrollIntoView({ block: 'nearest' }); startRename(row, node); }
+  }
+  // A sheet made without leaving the page you're on (a beta tester, 19 Dec: "I vibe out a name mid-sprint and don't
+  // want to stop to add them"). The name is filled in; nothing opens. Used for characters from the chapter and for
+  // skill and item pages from the ledger. An existing sheet of that name (or alias) is returned instead.
+  async function quickSheet(name, root) {
+    if (window.UnwipLicence && window.UnwipLicence.paused) { window.UnwipLicence.nudge(); return null; }
+    name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const sh = sheetFor(root); if (!name || !sh || !S.slug) return null;
+    const low = name.toLowerCase(); let found = null;
+    walkTree(root.children || [], n => { if (!found && n.type === 'doc' && (n.title || '').toLowerCase() === low) found = n.id; });
+    if (!found && Names.entries) { const e = Names.entries.find(x => x.text.toLowerCase() === low); if (e) found = e.sheetId; }
+    if (found) return { id: found, existed: true };
+    const nameF = sh.fields.find(f => /\bname\b/i.test(f));
+    const html = sh.fields.map(f => `<p><b>${esc(f)}:</b> ${f === nameF ? esc(name) : ''}</p>`).join('') + sh.sections.map(x => `<h2>${esc(x)}</h2><p><br></p>`).join('');
+    const node = { id: uid(), type: 'doc', title: name, words: 0, mod: Date.now() };
+    root.children.push(node);
+    await api.saveDoc(S.slug, node.id, html);
+    scheduleMeta(); renderBinder(); scheduleNames(50);
+    return { id: node.id };
+  }
+  // Ctrl+Alt+N (Cmd+Option+N), or Ctrl+K: a character sheet for the selected name, staying in the chapter
+  async function sheetFromSelection(kind = 'characters') {
+    if (!S.project) return;
+    const root = S.project.binder.find(r => r.kind === kind); if (!root) return;
+    const sel = getSelection(), inPage = sel.rangeCount && editor.contains(sel.anchorNode);
+    const keep = inPage ? sel.getRangeAt(0).cloneRange() : null;
+    let name = inPage ? sel.toString().replace(/\s+/g, ' ').trim() : '';
+    if (/[\n\r]/.test(inPage ? sel.toString().trim() : '') || name.length > 60) name = '';
+    const one = (NEW_TITLE[kind] || 'entry').replace(/^New /i, '');
+    if (!name) { name = ((await promptText(`Make a ${one} sheet`, 'Name', '')) || '').trim(); if (!name) { if (keep) { S.lastRange = keep; restoreRange(); } return; } }
+    name = name.replace(/^[\s"“”'‘’(\[]+|[\s"“”'‘’)\].,;:!?]+$/g, '');
+    const r = await quickSheet(name, root);
+    if (keep) { S.lastRange = keep; restoreRange(); }
+    if (!r) return;
+    if (r.existed) toastAction(`<b>${esc(name)}</b> already has a sheet.`, 'Open it', () => openDoc(r.id), 6000);
+    else toastAction(`Made a ${one} sheet for <b>${esc(name)}</b>. The name now completes as you type.`, 'Open it', () => openDoc(r.id), 8000);
+    return r;
   }
   function sheetFor(root) {
     if (!root) return null;
@@ -1568,6 +1610,10 @@
     // 15 Dec: from here until the chapter's words are on screen, the screen still shows the chapter before. A save in
     // that moment (sync, autosave, leaving the app) wrote the old chapter's words into this one's file, so saving
     // waits (S.docLoading) and typing is held back until the words are in. If loading fails, the chapter before stays.
+    // 19 Dec (random-use test): words typed while the save at the top was still being written were in neither chapter:
+    // that save had already taken its copy, and the page then changed under them. They're saved now, into the chapter
+    // they were typed in; from the next line typing is held back, and nothing between here and there waits.
+    for (let i = 0; i < 4 && S.dirty && S.docId && !S.docLoading; i++) await flushSave();
     const prevId = S.docId, prevSel = S.selectedId;
     S.docId = id; S.selectedId = id; S.touchedDoc = null; S.docLoading = id;
     S.project.lastDoc = id; scheduleMeta();
@@ -1715,7 +1761,9 @@
     // saving the whole book file every 3 seconds made typing jitter on a big book)
     S.saveTimer = Date.now() - S.typingSince > 3000 ? setTimeout(() => flushSave({ typing: true }), 0) : setTimeout(flushSave, 700);
   }
-  async function flushSave(opts) {
+  // (a save in progress is kept in S.saveBusy, so leaving the book can wait for it: its word count is written after it)
+  function flushSave(opts) { const run = flushSave2(opts); S.saveBusy = run; const clear = () => { if (S.saveBusy === run) S.saveBusy = null; }; run.then(clear, clear); return run; }
+  async function flushSave2(opts) {
     const typing = !!(opts && opts.typing);
     clearTimeout(S.saveTimer); S.typingSince = 0;
     if (!S.dirty || !S.slug || !S.docId || S.docLoading) return;
@@ -1738,7 +1786,18 @@
     if (f && f.node.series && window.UnwipSeries) window.UnwipSeries.push(f.node, html).catch(e => console.warn('series', e));
     emit('saved', id, html);
     if (f && ['characters', 'places', 'items'].includes((rootOf(id) || {}).kind)) scheduleNames();
-    if (typing) { S.metaWaiting = true; return; }   // saved with the next pause (or on leaving, Sync, restarting)
+    if (typing) {
+      // saved with the next pause (or on leaving, Sync, restarting). If this turns out to be the last key pressed, no
+      // pause save follows by itself: the corner said "Saving…" for good and the word counts weren't written until
+      // something else was typed (owner, 18 Dec). So one is set to follow.
+      S.metaWaiting = true; clearTimeout(S.metaPause);
+      S.metaPause = setTimeout(async () => {
+        if (!S.metaWaiting || S.dirty || !S.slug) return;
+        try { await saveMetaNow(); } catch { return; }
+        if (!troubleRetry && !S.dirty) { $('#st-save').textContent = 'Saved'; $('#st-save').classList.remove('saving'); }
+      }, 900);
+      return;
+    }
     try { await saveMetaNow(); } catch { return; }
     if (!troubleRetry) { $('#st-save').textContent = 'Saved'; $('#st-save').classList.remove('saving'); }
   }
@@ -1877,7 +1936,11 @@
     await modal({ title: 'Updated on another computer', body: `<p>This book was just saved by Unwip ${esc((by || '').replace(/^Error.*NEWER_FORMAT:/, '') || 'a newer version')} on another device, in a newer way than this version knows. To keep it safe, this version stops saving the binder now.</p><p>Your chapters are still saved. Update Unwip here, then open the book again.</p>`, buttons: [{ label: 'OK', value: true, kind: 'primary' }] });
   }
   window.addEventListener('beforeunload', e => {
-    flushSave(); if (S.metaTimer) saveMetaNow().catch(() => {});
+    // Both saves are sent now, before the window goes. The word counts used to be written only after the chapter's
+    // save had answered, and by then the window was gone: closing mid-save kept the words and lost the count
+    // (owner, 18 Dec). flushSave sets the chapter's count first, so the book's details carry it.
+    const waiting = S.dirty || S.metaWaiting || S.metaTimer;
+    flushSave(); if (waiting && S.slug && S.project) saveMetaNow().catch(() => {});
     // closing while words couldn't be saved: ask first (the words would be gone)
     // (on the PC the window itself asks before closing; in a browser, the browser's own "leave this page?" does)
     if (troubleRetry && api.web) { e.preventDefault(); e.returnValue = ''; }
@@ -4475,7 +4538,11 @@
   }
   function searchRegex(q, { matchCase, wholeWord }) {
     const src = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]").replace(/["“”]/g, '["“”]');
-    return new RegExp(wholeWord ? `(?<![\\p{L}\\p{N}])${src}(?![\\p{L}\\p{N}])` : src, 'gu' + (matchCase ? '' : 'i'));
+    // Whole words: an end of the search that is a letter or number mustn't touch another one. An end that is a sign has
+    // no word to be whole, so "[" finds "[Quest" (it found nothing with Whole words on; a beta tester, 18 Dec).
+    const W = /[\p{L}\p{N}]/u, chars = [...q];
+    const pre = wholeWord && chars.length && W.test(chars[0]) ? '(?<![\\p{L}\\p{N}])' : '', post = wholeWord && chars.length && W.test(chars[chars.length - 1]) ? '(?![\\p{L}\\p{N}])' : '';
+    return new RegExp(pre + src + post, 'gu' + (matchCase ? '' : 'i'));
   }
   // select the n-th match of a regex in the open editor
   function selectMatch(re, n) {
@@ -5204,6 +5271,8 @@
     }
     else if (e.key === 'Enter' && S.binderActive && S.view === 'write' && S.docId && document.activeElement === document.body) { e.preventDefault(); editor.focus(); }
     else if (ctrl && e.key.toLowerCase() === 'n' && !e.shiftKey) { e.preventDefault(); addNode('doc', S.selectedId); }
+    // Ctrl+Alt+N: a character sheet for the selected name (not AltGr, which types letters on many keyboards)
+    else if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.code === 'KeyN' && !(e.getModifierState && e.getModifierState('AltGraph')) && S.docId && !document.querySelector('.modal-back')) { e.preventDefault(); sheetFromSelection('characters'); }
   });
 
   // ================================================================== START
@@ -5252,7 +5321,7 @@
     renderBinder, refreshPlanView, updateStatus, updateCountsSoon, openDoc, addNode, setWriter, setRevise,
     beginSprint, typewriterScroll, applyTheme, insertCleanHTML, resyncWords, openSplit, takeSnapshot, uid,
     reloadProjectMeta, showLibrary, openProject, leaveProject: () => leaveProject(), importScrivener: () => importScrivener(), DEFAULT_STYLE, setView: v => setView(v), importWordProject: () => importWordProject(), newProjectTemplate: () => newProjectTemplate(), ROOTS,
-    tidyBlankLines, sectionDialog, sheetFor, sheetChoices, saveMySheet, scheduleNames, fontOptionsHTML, applyStyle, markScenes, docBlocks, rejectChanges, acceptChanges, isTitlePage, compileManuscript, templateGallery, continueWriting, noteLastPlace, caretOffset,
+    tidyBlankLines, sectionDialog, sheetFor, sheetChoices, saveMySheet, quickSheet, sheetFromSelection, scheduleNames, fontOptionsHTML, applyStyle, markScenes, docBlocks, rejectChanges, acceptChanges, isTitlePage, compileManuscript, templateGallery, continueWriting, noteLastPlace, caretOffset,
     openPreview, snapshotsDialog, openSettings, flushAll, holdSync, isMine, hereName, importSources, goalsDialog, writtenOn, dayKey, streaks, dial, manuscriptWords, openFind, openSearch, splitAtCursor, setMode, level: m => level(m), restoreRange, refreshToolbar, styleForm, applyStyleNow, refreshSnapCount
   };
 })();
