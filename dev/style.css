@@ -2547,6 +2547,7 @@ body.book-font .doc-synopsis, body.book-font .ol-syn, body.book-font .ck-card, b
 .pf-warn { background: rgba(214, 69, 53, .08); border: 1px solid rgba(214, 69, 53, .35); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; }
 .pf-q { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
 .pf-q label { cursor: pointer; }
+.pf-qh { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #888); }
 .pf-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
 .pf-small { font-size: 13px; color: var(--muted); }
 .pf-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -3754,7 +3755,7 @@ html.flavor-dev .sbb { border-top: 3px solid #e8590c; }
 /* ==== Build kit (buildkit.js): shared symbol chooser, colour row, handles on the picture, ribbons. Oct 2026. ==== */
 .kit-sym { margin-bottom: 10px; }
 .kit-sym-top { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
-.kit-sym-top .kit-cat { flex: 1 1 auto; min-width: 0; width: auto; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+.kit-sym-top .kit-cat { flex: 1 1 auto; min-width: 0; width: auto; height: auto; min-height: 32px; line-height: normal; padding: 6px 28px 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .kit-sym-top .kit-none { flex: none; padding: 5px 10px; }
 .kit-find { width: 100%; margin-bottom: 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 5px; max-height: 196px; overflow: auto; padding: 2px; }
@@ -4411,3 +4412,35 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .side-match { margin: 4px 0 14px; padding: 10px 0 2px; border-top: 1px solid var(--line, rgba(0,0,0,.1)); border-bottom: 1px solid var(--line, rgba(0,0,0,.1)); }
 .side-match > b { display: block; font-size: 13px; }
 .side-match .side-note { margin: 4px 0 8px; }
+
+/* Sigil maker › Parts (owner, 18 Dec): each line, circle and dot, to find and delete */
+.sg-parts { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; margin: 0 0 8px; }
+.sg-part { display: flex; align-items: center; justify-content: space-between; padding: 3px 6px 3px 8px; border-radius: 6px; font-size: 13px; cursor: default; }
+.sg-part:hover { background: color-mix(in srgb, #d64545 12%, transparent); }
+.sg-part.on { background: color-mix(in srgb, #3b6fd6 14%, transparent); }
+.sg-part-n { flex: 1 1 auto; text-align: left; background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; }
+.sg-part small { color: var(--muted, #888); margin: 0 6px; white-space: nowrap; }
+.sg-symfor { margin: 0 0 6px; }
+.cs-mine { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
+.cs-mine [data-use] { cursor: pointer; }
+.cs-mine-del { background: none; border: 0; padding: 0 4px; font: inherit; color: var(--muted, #888); cursor: pointer; }
+.cs-savesheet { display: flex; flex-direction: column; gap: 6px; }
+.cs-savesheet input[type=text] { max-width: 360px; }
+
+/* ---- Build on an iPad held upright (721 to 1000 px): the picture stays pinned at the top while the options scroll, as
+   the coat of arms already did and phones do (owner, 18 Dec: the sigil and insignia scrolled away) */
+@media (min-width: 721px) and (max-width: 1000px) {
+  .bd-main .in-left, .bd-main .bs-pin, .bd-main .br-pinbox { position: sticky; top: 0; z-index: 4; }
+  .bd-main .in-left { background: var(--bg); padding: 4px 0 8px; box-shadow: 0 8px 10px -10px rgba(0,0,0,.4); }
+  .bd-main .bs-right, .bd-main .bs-stick { display: contents; }
+  .bd-main .bs-pin { order: -1; box-shadow: 0 8px 10px -10px rgba(0,0,0,.4); }
+  .bd-main .br-edit, .bd-main .sg-edit { display: contents; }
+  .bd-main .br-pinbox { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 10px -10px rgba(0,0,0,.4); }
+  .bd-main .in-shot img { max-height: 34vh; width: auto; max-width: 100%; }
+  .bd-main .bs-shot img { max-height: 30vh; width: auto; max-width: 100%; margin: 0 auto 6px; }
+  .bd-main .sg-stage svg { width: min(100%, 40vh); }
+  .bd-main .br-svg { max-height: 34vh; }
+}
+.bp-sheetbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.bp-sheetbar label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.bp-sheetbar select { height: auto; min-height: 32px; line-height: normal; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--text); font: inherit; }

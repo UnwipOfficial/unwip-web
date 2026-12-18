@@ -64,11 +64,15 @@ window.UnwipSide = (function () {
   // The iPhone shows one panel at a time already, so none of this applies there.
   const phoneMQ = matchMedia('(max-width: 720px)');
   const tablet = () => !phoneMQ.matches && matchMedia('(pointer: coarse)').matches;
+  // an iPad held upright: one panel at a time (owner, 18 Dec). Opening the left one closes the one on the right, and
+  // opening one on the right tucks the left away, whatever the setting below. Sideways there's room for both, as before.
+  const portraitMQ = matchMedia('(orientation: portrait)');
+  const onePanel = () => tablet() && portraitMQ.matches;
   const binderKey = () => 'unwip-binder-off:' + (S.slug || '');
   let override = false;   // the button pressed while the panel was tucked away for the right panel: shown until that closes
   function binderAuto() { const v = S.settings && S.settings.binderAuto; return v === undefined ? tablet() : !!v; }
   function manualOff() { try { return localStorage.getItem(binderKey()) === '1'; } catch { return false; } }
-  function binderHidden() { const c = current(); return manualOff() || (!!c && binderAuto() && !override); }
+  function binderHidden() { const c = current(); return manualOff() || (!!c && (binderAuto() || onePanel()) && !override); }
   function layout() {
     const c = current();
     if (!c) override = false;
@@ -83,6 +87,7 @@ window.UnwipSide = (function () {
     if (phoneMQ.matches || !S.project) return;
     if (binderHidden()) {
       try { localStorage.removeItem(binderKey()); } catch {}
+      if (current() && onePanel()) { override = false; close(); window.dispatchEvent(new Event('resize')); return; }   // one at a time: the right panel goes
       if (current() && binderAuto()) override = true;
     } else {
       try { localStorage.setItem(binderKey(), '1'); } catch {}
@@ -94,6 +99,7 @@ window.UnwipSide = (function () {
   { const bb = $('#btn-binder'); if (bb) bb.onclick = toggleBinder; }
   if (U.on) U.on('project', () => { override = false; setTimeout(layout, 0); });
   phoneMQ.addEventListener('change', layout);
+  portraitMQ.addEventListener('change', () => { override = false; layout(); window.dispatchEvent(new Event('resize')); });
   function toggle() { const c = current(); if (c && c !== 'revise') close(); else open(last); }
 
   // keep the panel button and the tabs' counts in step with whatever opened a panel

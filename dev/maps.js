@@ -106,6 +106,49 @@ window.UnwipMaps = (function () {
   }
 
   // ================================================================== GENERATION (no AI: value noise)
+  // ---- soft blur that works everywhere. The canvas's own blur (ctx.filter) isn't there in Safari: on iPad and iPhone
+  // the coastline came out in stair steps (the blocky paint mask, unsmoothed) and the sea ripples were missing (owner,
+  // 18 Dec). Where it's missing, the blur is done here: three box blurs (close to a real blur), at a smaller size for big
+  // soft ones so painting stays quick. Colour pictures are blurred premultiplied, so their edges don't go dark.
+  let nativeBlur = null, landMs = 0;   // landMs: how long the land last took to draw (the checks read it)
+  function canBlur() {
+    if (nativeBlur !== null) return nativeBlur;
+    try { const c = document.createElement('canvas'); c.width = 9; c.height = 1; const g = c.getContext('2d'); g.filter = 'blur(2px)'; g.fillRect(4, 0, 1, 1); nativeBlur = g.getImageData(1, 0, 1, 1).data[3] > 0; }
+    catch { nativeBlur = false; }
+    if (window.__noCanvasBlur) nativeBlur = false;   // the checks use this to try the fallback in Chromium
+    return nativeBlur;
+  }
+  function boxBlur(d, w, h, r, alphaOnly) {
+    r = Math.max(1, Math.round(r)); const t = new Float32Array(Math.max(w, h)), chans = alphaOnly ? [3] : [0, 1, 2, 3];
+    for (let pass = 0; pass < 3; pass++) for (const ch of chans) {
+      for (let y = 0; y < h; y++) { let acc = 0; const row = y * w; for (let x = -r; x <= r; x++) acc += d[(row + Math.min(w - 1, Math.max(0, x))) * 4 + ch];
+        for (let x = 0; x < w; x++) { t[x] = acc / (2 * r + 1); acc += d[(row + Math.min(w - 1, x + r + 1)) * 4 + ch] - d[(row + Math.max(0, x - r)) * 4 + ch]; }
+        for (let x = 0; x < w; x++) d[(row + x) * 4 + ch] = t[x]; }
+      for (let x = 0; x < w; x++) { let acc = 0; for (let y = -r; y <= r; y++) acc += d[(Math.min(h - 1, Math.max(0, y)) * w + x) * 4 + ch];
+        for (let y = 0; y < h; y++) { t[y] = acc / (2 * r + 1); acc += d[(Math.min(h - 1, y + r + 1) * w + x) * 4 + ch] - d[(Math.max(0, y - r) * w + x) * 4 + ch]; }
+        for (let y = 0; y < h; y++) d[(y * w + x) * 4 + ch] = t[y]; }
+    }
+  }
+  // src drawn at w×h with a blur of px; alphaOnly when only its shape matters (a mask, tinted afterwards)
+  function blurred(src, w, h, px, alphaOnly) {
+    const out = document.createElement('canvas'); out.width = w; out.height = h; const og = out.getContext('2d');
+    og.imageSmoothingEnabled = true;
+    if (canBlur()) { og.filter = `blur(${px}px)`; og.drawImage(src, 0, 0, w, h); og.filter = 'none'; return out; }
+    const k = px >= 12 ? 4 : px >= 4 ? 2 : 1, sw = Math.ceil(w / k), sh = Math.ceil(h / k);
+    const s = document.createElement('canvas'); s.width = sw; s.height = sh; const sg = s.getContext('2d', { willReadFrequently: true });
+    sg.imageSmoothingEnabled = true; sg.drawImage(src, 0, 0, sw, sh);
+    const id = sg.getImageData(0, 0, sw, sh), d = id.data;
+    const r = px / k / Math.sqrt(3);   // three box blurs of this radius come close to a blur of px
+    if (alphaOnly) boxBlur(d, sw, sh, r, true);
+    else {
+      const f = new Float32Array(d.length); for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; f[i] = d[i] * a; f[i + 1] = d[i + 1] * a; f[i + 2] = d[i + 2] * a; f[i + 3] = d[i + 3]; }
+      boxBlur(f, sw, sh, r, false);
+      for (let i = 0; i < d.length; i += 4) { const a = f[i + 3] / 255; d[i + 3] = f[i + 3]; if (a > 0.001) { d[i] = f[i] / a; d[i + 1] = f[i + 1] / a; d[i + 2] = f[i + 2] / a; } }
+    }
+    sg.putImageData(id, 0, 0);
+    og.drawImage(s, 0, 0, w, h);
+    return out;
+  }
   function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1e6) / 1e6; }; }
   function noise2(seed) {
     const r = rng(seed), P = 256, g = new Float32Array(P * P); for (let i = 0; i < g.length; i++) g[i] = r();
@@ -220,16 +263,15 @@ window.UnwipMaps = (function () {
   function renderLand(P) {
     // smooth the blocky mask into a natural coastline: scale up blurred, then cut at half
     const a = document.createElement('canvas'); a.width = W; a.height = H; const g = a.getContext('2d', { willReadFrequently: true });
-    g.filter = 'blur(5px)'; g.imageSmoothingEnabled = true; g.drawImage(mask, 0, 0, W, H); g.filter = 'none';
+    g.drawImage(blurred(mask, W, H, 5, true), 0, 0);
     const id = g.getImageData(0, 0, W, H), d = id.data;
     for (let i = 3; i < d.length; i += 4) d[i] = d[i] > 120 ? 255 : 0;
     g.putImageData(id, 0, 0);
     const tint = (src, col) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, W, H); return c; };
     const out = document.createElement('canvas'); out.width = W; out.height = H; const o = out.getContext('2d');
     // ripples in the sea, then a dark coastline, then the land
-    const rip = tint(a, P.seaLine);
-    for (const [blur, alpha] of [[26, 0.35], [14, 0.45]]) { o.globalAlpha = alpha; o.filter = `blur(${blur}px)`; o.drawImage(rip, 0, 0); }
-    o.filter = 'none'; o.globalAlpha = 1;
+    for (const [blur, alpha] of [[26, 0.35], [14, 0.45]]) { o.globalAlpha = alpha; o.drawImage(tint(blurred(a, W, H, blur, true), P.seaLine), 0, 0); }
+    o.globalAlpha = 1;
     for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3], [-2, -2], [2, 2], [-2, 2], [2, -2]]) o.drawImage(tint(a, P.coast), dx, dy);
     o.drawImage(tint(a, P.land), 0, 0);
     // a little paper grain on the land
@@ -296,7 +338,7 @@ window.UnwipMaps = (function () {
     const r = rng(77); cg.globalAlpha = 0.22; cg.fillStyle = P.mono ? '#24507a' : dark ? '#45506a' : '#9a968f';
     for (let i = 0; i < 160; i++) { cg.beginPath(); cg.arc(r() * c.width, r() * c.height, 6 + r() * 18, 0, 7); cg.fill(); }
     if (P.mono) { cg.globalAlpha = 0.25; cg.strokeStyle = P.coast; cg.lineWidth = 0.5; cg.beginPath(); for (let x = -c.height; x < c.width; x += 6) { cg.moveTo(x, c.height); cg.lineTo(x + c.height, 0); } cg.stroke(); }
-    g.save(); g.filter = 'blur(6px)'; g.globalAlpha = 0.97; g.imageSmoothingEnabled = true; g.drawImage(c, 0, 0, W, H); g.restore();
+    g.save(); g.globalAlpha = 0.97; g.drawImage(blurred(c, W, H, 6, false), 0, 0); g.restore();
   }
   function smoothPath(g, pts) {
     g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
@@ -313,7 +355,7 @@ window.UnwipMaps = (function () {
     g.strokeStyle = P.seaLine; g.globalAlpha = 0.25; g.lineWidth = 1;
     const r = rng(42); for (let i = 0; i < 140; i++) { const x = r() * W, y = r() * H; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 8, y - 5, x + 16, y); g.quadraticCurveTo(x + 24, y + 5, x + 32, y); g.stroke(); }
     g.globalAlpha = 1;
-    if (landDirty || !landCache) { landCache = renderLand(P); landDirty = false; }
+    if (landDirty || !landCache) { const t0 = performance.now(); landCache = renderLand(P); landDirty = false; landMs = Math.round(performance.now() - t0); }
     g.drawImage(landCache, 0, 0);
     if (P.mono && gridMode() !== 'hex') { g.strokeStyle = P.seaLine; g.globalAlpha = 0.55; g.lineWidth = 1; g.beginPath(); for (let x = 0; x <= W; x += 50) { g.moveTo(x, 0); g.lineTo(x, H); } for (let y = 0; y <= H; y += 50) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke(); g.globalAlpha = 1; }
     const gm = gridMode(); if (gm === 'hex') hexGrid(g, P); else if (gm === 'square' && !P.mono) squareGrid(g, P);
@@ -1193,7 +1235,7 @@ window.UnwipMaps = (function () {
   // what town.js needs from here
   const shade = (hex, amt) => { const n = parseInt(hex.slice(1), 16); const f = c => Math.max(0, Math.min(255, Math.round(c + (amt > 0 ? (255 - c) * amt : c * amt)))); return '#' + [f(n >> 16), f((n >> 8) & 255), f(n & 255)].map(v => v.toString(16).padStart(2, '0')).join(''); };
   const MOD = {
-    W, H, MW, MH, K, STYLES, U, rng, noise2, fbm, name, shade,
+    W, H, MW, MH, K, STYLES, U, rng, noise2, fbm, name, shade, blurred,
     get st() { return st; }, get mask() { return mask; }, get mctx() { return mctx; }, get brush() { return brush; },
     paint: (x, y, on, from) => paint(x, y, on, from), push: () => push(), changed: () => changed(), schedule: () => schedule(), redraw: () => redraw(),
     undoPop: () => undo.pop(), select: s => { sel = s; }, skips, selectGroup, viewCentre, hasContent, landDirty: () => { landDirty = true; baseKey = ''; }, toast: (m, k) => U.toast(m, k || '', 6000)
@@ -1205,5 +1247,5 @@ window.UnwipMaps = (function () {
   U.on('leave', bookOnly); U.on('doc', bookOnly); U.on('view', bookOnly);
   // anything still waiting to be saved, saved now (Sync calls this first)
   const flush = async () => { if (view && (edited || saveT)) await saveNow(); };
-  return { open, create, flush, thumb, placeName: () => name(Math.random), blank: (style, kind) => blank(style, kind), close, pictures, townGen: (k, o) => T && T.generate(k, o), picture, selectGroup, get sel() { return sel; }, get tool() { return tool; }, setTool: t => setTool(t), removeSel, fillBlock: (x, y, d) => isTown() && T.fillBlock ? T.fillBlock(x, y, d) : 0, dungeonGen: k => isDungeon() && DG.generate(k), generate: (k, add) => generate(k, add), addSection, switchTo, get state() { return st; }, get doc() { return docData; }, get cam() { return cam; }, labelBox: i => st.labels[i] ? labelBox(st.labels[i]) : null, handles: () => ({ turn: handle(), size: sizeHandle() }) };
+  return { get landMs() { return landMs; }, open, create, flush, thumb, placeName: () => name(Math.random), blank: (style, kind) => blank(style, kind), close, pictures, townGen: (k, o) => T && T.generate(k, o), picture, selectGroup, get sel() { return sel; }, get tool() { return tool; }, setTool: t => setTool(t), removeSel, fillBlock: (x, y, d) => isTown() && T.fillBlock ? T.fillBlock(x, y, d) : 0, dungeonGen: k => isDungeon() && DG.generate(k), generate: (k, add) => generate(k, add), addSection, switchTo, get state() { return st; }, get doc() { return docData; }, get cam() { return cam; }, labelBox: i => st.labels[i] ? labelBox(st.labels[i]) : null, handles: () => ({ turn: handle(), size: sizeHandle() }) };
 })();

@@ -787,9 +787,9 @@ window.UnwipBible = (function () {
   }
 
   // ---------------------------------------------------------------- new entries, and adding one to more books
-  function sheetHTML(p, kind, name) {
+  function sheetHTML(p, kind, name, chosen) {
     const root = (p.binder || []).find(r => r.kind === kind);
-    const sh = root && U.sheetFor ? U.sheetFor(root) : null;
+    const sh = chosen || (root && U.sheetFor ? U.sheetFor(root) : null);
     if (!sh) return `<p>${esc(name)}</p>`;
     const nameField = sh.fields.find(f => /\bname\b/i.test(f));
     return sh.fields.map(f => `<p><b>${esc(f)}:</b> ${f === nameField ? esc(name) : ''}</p>`).join('') + sh.sections.map(x => `<h2>${esc(x)}</h2><p><br></p>`).join('');
@@ -858,15 +858,18 @@ window.UnwipBible = (function () {
     const body = document.createElement('div'); body.className = 'sbb-new';
     body.innerHTML = `<div class="field"><label>Name</label><input type="text" id="sbb-nname" maxlength="80" placeholder="${kind === 'characters' ? 'e.g. Wren Tallow' : kind === 'places' ? 'e.g. Tallow Street' : 'e.g. The brass wick-hook'}"></div>
       <div class="field"><label>Put it in</label><div class="sbb-bp-slot"></div></div>
+      ${U.sheetChoices ? `<div class="field"><label>Sheet</label><select id="sbb-sheet"><option value="">${loose ? 'The book’s own sheet (Standard with no book)' : 'The book’s own sheet'}</option>${U.sheetChoices(kind).map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></div>` : ''}
       <p class="hint">It goes in each book’s ${({ characters: 'Characters', places: 'Places', items: 'Items' }[kind])} folder. In more than one book the page is shared: change it in any of them and the others follow.${kind === 'characters' ? ' No book for them yet? Leave it empty: they wait in Open World until you add them to one.' : ''}${o.sheet ? ' Its character sheet opens next.' : ''}</p>`;
     body.querySelector('.sbb-bp-slot').appendChild(picker.el);
     const ok = await U.modal({ title: `New ${KIND_ONE[kind]}`, body, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Make it', value: true, kind: 'primary' }],
       onOpen: back => { const go = back.querySelector('.m-foot .btn.primary'); picker.onChange(n => { if (go) go.disabled = !n && !loose; }); setTimeout(() => back.querySelector('#sbb-nname').focus(), 50); } });
     const name = ok ? norm(body.querySelector('#sbb-nname').value).slice(0, 80) : '';
     const picks = picker.get();
+    // a sheet picked here (owner, 18 Dec: the ready-made ones and your own) is used instead of the book's
+    const sv = body.querySelector('#sbb-sheet') ? body.querySelector('#sbb-sheet').value : '', chosen = sv ? U.sheetChoices(kind).find(c => c.id === sv) || null : null;
     if (name && !picks.length && loose) {
       // no book: a character of the world, kept in Open World with the maps and coats of arms
-      await window.UnwipBuild.newPerson(name, sheetHTML(U.newProjectTemplate(), 'characters', name));
+      await window.UnwipBuild.newPerson(name, sheetHTML(U.newProjectTemplate(), 'characters', name, chosen));
       U.toast(`<b>${esc(name)}</b> is in Open World › Characters of the world. Add them to a book whenever you like (Add to book… at the top).`, '', 7000);
       return;
     }
@@ -875,7 +878,7 @@ window.UnwipBible = (function () {
     let firstSlug = null, firstId = null;
     for (const slug of picks) {
       const p = await api.openProject(slug); if (!p) continue;
-      const html = sheetHTML(p, kind, name), id = U.uid();
+      const html = sheetHTML(p, kind, name, chosen), id = U.uid();
       const node = { id, type: 'doc', title: name, words: 0, mod: Date.now(), ...(key ? { series: { key, hash: stamp(html), at: Date.now() } } : {}), ...(o.sheet && kind === 'characters' ? { csheet: { fig: 'f1', slots: {} } } : {}) };
       await putIn(slug, kind, node, html);
       if (!firstSlug) { firstSlug = slug; firstId = id; }

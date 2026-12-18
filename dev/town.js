@@ -81,7 +81,7 @@ window.UnwipTownFactory = function (M) {
     const r = M.rng((st().seed || 1) + 11); g.fillStyle = P.ink; g.globalAlpha = 0.05; for (let i = 0; i < 7000; i++) g.fillRect(r() * W, r() * H, 1.4, 1.4); g.globalAlpha = 1;
     // water from the painted mask, with a soft bank and a few ripples
     const a = document.createElement('canvas'); a.width = W; a.height = H; const ag = a.getContext('2d', { willReadFrequently: true });
-    ag.filter = 'blur(4px)'; ag.imageSmoothingEnabled = true; ag.drawImage(M.mask, 0, 0, W, H); ag.filter = 'none';
+    ag.drawImage(M.blurred ? M.blurred(M.mask, W, H, 4, true) : M.mask, 0, 0);   // M.blurred: works in Safari too (maps.js)
     const id = ag.getImageData(0, 0, W, H), d = id.data; for (let i = 3; i < d.length; i += 4) d[i] = d[i] > 120 ? 255 : 0; ag.putImageData(id, 0, 0);
     const tint = col => { const t = document.createElement('canvas'); t.width = W; t.height = H; const x = t.getContext('2d'); x.drawImage(a, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, W, H); return t; };
     const bank = tint(P.coast); for (const [dx, dy] of [[-2.5, 0], [2.5, 0], [0, -2.5], [0, 2.5]]) g.drawImage(bank, dx, dy);

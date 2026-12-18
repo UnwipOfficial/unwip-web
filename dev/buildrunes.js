@@ -341,11 +341,18 @@
   // the sigil's drawing (no background), in a -100..100 box; ring runes need the alphabet (passed in)
   function sigilG(D, alpha, col) {
     const c = col || D.color, dotR = Math.max(2.2, D.width * 0.9);
-    const paths = D.strokes.map(s => s.t === 'dot' ? `<circle cx="${s.pts[0][0]}" cy="${s.pts[0][1]}" r="${dotR}" fill="${c}" stroke="none"/>` : `<path d="${strokeD(s)}"/>`).join('');
+    // each part repeats by its own symmetry (owner, 18 Dec: not locked into one for the whole sigil); parts saved before
+    // that have none and follow the sigil's. Parts with the same symmetry are drawn together, in drawing order.
+    const groups = [];
+    for (const s of D.strokes) {
+      const n = partN(D, s), m = partM(D, s), one = s.t === 'dot' ? `<circle cx="${s.pts[0][0]}" cy="${s.pts[0][1]}" r="${dotR}" fill="${c}" stroke="none"/>` : `<path d="${strokeD(s)}"/>`;
+      const last = groups[groups.length - 1];
+      if (last && last.n === n && last.m === m) last.paths += one; else groups.push({ n, m, paths: one });
+    }
     let g = '';
-    for (let k = 0; k < D.n; k++) {
-      g += `<g transform="rotate(${360 * k / D.n})">${paths}</g>`;
-      if (D.mirror) g += `<g transform="rotate(${360 * k / D.n}) scale(-1 1)">${paths}</g>`;
+    for (const { n, m, paths } of groups) for (let k = 0; k < n; k++) {
+      g += `<g transform="rotate(${360 * k / n})">${paths}</g>`;
+      if (m) g += `<g transform="rotate(${360 * k / n}) scale(-1 1)">${paths}</g>`;
     }
     // symbols from the shared library (symbols.js): once where placed, or repeated around the circle like the strokes
     let symsG = '';
@@ -365,11 +372,18 @@
     if (ringText && !alpha) {
       // no rune alphabet picked: the words go round in plain letters (monospace in the System look)
       const sys = D.bg === 'system', txt = esc(ringText.toUpperCase()), fs = Math.min(11, 520 / Math.max(12, ringText.length + 4));
-      runes = `<defs><path id="sg-ring-path" d="M0 87A87 87 0 1 1 0.01 87"/></defs><text font-family="${sys ? "'IBM Plex Mono', Menlo, Consolas, monospace" : 'Bookhaven, Georgia, serif'}" font-size="${fs}" letter-spacing="${sys ? 2 : 3}" fill="${c}" text-anchor="middle"><textPath href="#sg-ring-path" startOffset="50%">${sys ? '// ' + txt + ' //' : txt}</textPath></text>`;
+      // where the words sit (owner, 18 Dec): centred at the top (as before), left or right (the same ring, turned), or
+      // the bottom, reading upright left to right; they grow both ways from there as you type
+      const pos = RING_POS[D.ring.pos] ? D.ring.pos : 'top', low = pos === 'bottom', rb = low ? Math.round((87 + fs * 0.72) * 10) / 10 : 87;
+      const pathD = low ? `M0 -${rb}A${rb} ${rb} 0 1 0 0.01 -${rb}` : 'M0 87A87 87 0 1 1 0.01 87';
+      runes = `<defs><path id="sg-ring-path" d="${pathD}"/></defs><g transform="rotate(${low ? 0 : RING_POS[pos]})"><text font-family="${sys ? "'IBM Plex Mono', Menlo, Consolas, monospace" : 'Bookhaven, Georgia, serif'}" font-size="${fs}" letter-spacing="${sys ? 2 : 3}" fill="${c}" text-anchor="middle"><textPath href="#sg-ring-path" startOffset="50%">${sys ? '// ' + txt + ' //' : txt}</textPath></text></g>`;
     } else if (ringText) {
       const list = tokens(alpha, ringText).filter(t => t.g || t.space), h = 13, sc = h / Math.max(1, glyphH(alpha)), gw = glyphW(alpha) * sc;
-      const step = 360 / Math.max(list.length, 12);
-      list.forEach((t, i) => { if (!t.g) return; runes += `<g transform="rotate(${i * step}) translate(${-gw / 2} -93.5) scale(${sc})">${glyphG(alpha, t.g, c, (1.5 * D.width / 3) / sc / (alpha.width || 3.2))}</g>`; });
+      const step = 360 / Math.max(list.length, 12), pos = RING_POS[D.ring.pos] ? D.ring.pos : 'top', mid = (list.length - 1) / 2, sw = (1.5 * D.width / 3) / sc / (alpha.width || 3.2);
+      // centred on its side, like the plain words; at the bottom the runes stand upright and read left to right
+      list.forEach((t, i) => { if (!t.g) return;
+        runes += pos === 'bottom' ? `<g transform="rotate(${(mid - i) * step}) translate(${-gw / 2} 80.5) scale(${sc})">${glyphG(alpha, t.g, c, sw)}</g>`
+          : `<g transform="rotate(${RING_POS[pos] + (i - mid) * step}) translate(${-gw / 2} -93.5) scale(${sc})">${glyphG(alpha, t.g, c, sw)}</g>`; });
     }
     return `<g fill="none" stroke="${c}" stroke-width="${D.width}" stroke-linecap="round" stroke-linejoin="round">${g}${rings}</g>${symsG}${runes}`;
   }
@@ -387,6 +401,11 @@
     return [Math.round(r * Math.cos(a) * 10) / 10, Math.round(r * Math.sin(a) * 10) / 10];
   }
   // where a point lands in every slice (and its mirror), for the preview under the pointer
+  const RING_POS = { top: 0, right: 90, bottom: 180, left: -90 };
+  // a part's own symmetry, or the sigil's for parts saved before parts had their own
+  const partN = (D, s) => Math.max(1, Math.min(16, Math.round(+(s && s.n) || +D.n || 1)));
+  const partM = (D, s) => s && typeof s.mirror === 'boolean' ? s.mirror : !!D.mirror;
+  const partD = (D, s) => ({ n: partN(D, s), mirror: partM(D, s) });   // degrees from the top, clockwise
   function copiesOf(D, [x, y]) {
     const out = [];
     for (let k = 0; k < D.n; k++) for (const m of D.mirror ? [1, -1] : [1]) { const a = 2 * Math.PI * k / D.n, px = x * m; out.push([px * Math.cos(a) - y * Math.sin(a), px * Math.sin(a) + y * Math.cos(a)]); }
@@ -414,8 +433,10 @@
     return chaikin(simplify(pts, 0.25 + level * 0.12), level > 6 ? 3 : 2);
   }
   function sigilSVG(D, alpha, size, opts = {}) {
+    D = { ...D, ring: Object.assign({ pos: 'top' }, D.ring || {}) };
     const bg = opts.bg !== undefined ? opts.bg : BG[D.bg];
-    const guides = opts.guides ? `<g class="sg-guides" stroke="#888" stroke-width=".5" stroke-dasharray="2 3" fill="none">${[...Array(D.n)].map((_, k) => `<line x1="0" y1="0" x2="0" y2="-100" transform="rotate(${360 * k / D.n})"/>`).join('')}${D.mirror ? [...Array(D.n)].map((_, k) => `<line x1="0" y1="0" x2="0" y2="-100" transform="rotate(${360 * (k + 0.5) / D.n})" opacity=".45"/>`).join('') : ''}${GUIDE_R.map(r => `<circle r="${r}"${r === 50 ? '' : ' opacity=".5"'}/>`).join('')}</g>` : '';
+    const GD = opts.guideD || D;   // the guides follow the part being edited (or the next parts)
+    const guides = opts.guides ? `<g class="sg-guides" stroke="#888" stroke-width=".5" stroke-dasharray="2 3" fill="none">${[...Array(GD.n)].map((_, k) => `<line x1="0" y1="0" x2="0" y2="-100" transform="rotate(${360 * k / GD.n})"/>`).join('')}${GD.mirror ? [...Array(GD.n)].map((_, k) => `<line x1="0" y1="0" x2="0" y2="-100" transform="rotate(${360 * (k + 0.5) / GD.n})" opacity=".45"/>`).join('') : ''}${GUIDE_R.map(r => `<circle r="${r}"${r === 50 ? '' : ' opacity=".5"'}/>`).join('')}</g>` : '';
     const col = opts.color || (DARK_INK[D.bg] && D.color === '#2b2118' ? DARK_INK[D.bg] : D.color), g = sigilG(D, alpha, col);
     let body = g;
     if (D.bg === 'system') {
@@ -442,19 +463,19 @@
     }
     return out;
   }
-  let sg = null, sgAlpha = null, sgTool = 'pen', sgDraw = null, sgMove = null, sgUndo = [], alphas = [], sgSel = null, hd = null;
+  let sg = null, sgAlpha = null, sgTool = 'pen', sgDraw = null, sgMove = null, sgUndo = [], sgRedo = [], sgKeys = null, alphas = [], sgSel = null, hd = null;
   async function openSigil(item, el, c) {
-    it = item; ctx = c; box = el; sg = it.data = Object.assign(sigilBlank(), it.data || {}); sg.ring = Object.assign({ alpha: '', text: '' }, sg.ring || {}); sgUndo = []; sgSel = null;
+    it = item; ctx = c; box = el; sg = it.data = Object.assign(sigilBlank(), it.data || {}); sg.ring = Object.assign({ alpha: '', text: '' }, sg.ring || {}); sgUndo = []; sgRedo = []; sgSel = null;
     alphas = await B.all('runes');
     sgAlpha = alphas.find(a => a.id === sg.ring.alpha) || null;
     box.innerHTML = `<div class="sg-wrap">
       <section class="sg-edit">
         <div class="br-pinbox"><div class="br-tools"><div class="chip-row" id="sg-tool">${[['pen', 'Pen'], ['line', 'Line'], ['circle', 'Circle'], ['dot', 'Dot'], ['move', 'Move'], ['rub', 'Rub out']].map(([v, l]) => `<button type="button" class="chip ${sgTool === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
-          <span class="mp-sp"></span><button class="btn small ghost" id="sg-undo" title="Undo">↶</button><button class="btn small ghost" id="sg-clear">Clear</button>${window.UnwipSymbols ? '<button class="btn small" id="sg-addsym" title="Add an animal, object or numeral">+ Symbol</button>' : ''}<button class="btn small" id="sg-rand" title="Roll a random sigil to start from (dice-style rules, not AI)">🎲 Random</button></div>
+          <span class="mp-sp"></span><button class="btn small ghost" id="sg-undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button class="btn small ghost" id="sg-redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button><button class="btn small ghost" id="sg-clear">Clear</button>${window.UnwipSymbols ? '<button class="btn small" id="sg-addsym" title="Add an animal, object or numeral">+ Symbol</button>' : ''}<button class="btn small" id="sg-rand" title="Roll a random sigil to start from (dice-style rules, not AI)">🎲 Random</button></div>
         <div class="sg-stage" id="sg-stage"></div></div>
       </section>
       <aside class="br-side">
-        <h3>Symmetry</h3>
+        <h3>Symmetry</h3><p class="bm-help sg-symfor" id="sg-symfor"></p>
         <div class="field"><label>Repeats around the circle: <b id="sg-n-v">${sg.n}</b></label><input type="range" id="sg-n" min="1" max="16" step="1" value="${sg.n}"></div>
         <label class="bd-check"><input type="checkbox" id="sg-mirror" ${sg.mirror ? 'checked' : ''}> Mirror each slice</label>
         <label class="bd-check"><input type="checkbox" id="sg-guides" ${sg.guides ? 'checked' : ''}> Show guides</label>
@@ -467,17 +488,49 @@
         <div class="field"><label>Colour</label><div id="sg-col"></div></div>
         <div class="field"><label>Background</label><select id="sg-bg">${[['paper', 'Parchment'], ['white', 'White'], ['night', 'Night'], ['blood', 'Blood (black and red)'], ['witch', 'Witch (plum and candlelight)'], ['system', 'System (game interface)'], ['none', 'None (see-through)']].map(([v, l]) => `<option value="${v}" ${sg.bg === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="field"><label>Star</label><select id="sg-star">${[['', 'None'], ['5', 'Pentagram (5 points)'], ['6', 'Hexagram (6 points)'], ['7', 'Heptagram (7 points)'], ['8', 'Octagram (8 points)']].map(([v, l]) => `<option value="${v}" ${String(sg.star || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <h3>Parts</h3><div class="sg-parts" id="sg-parts"></div>
         ${window.UnwipSymbols ? `<h3>Symbols</h3><div class="ar-extras" id="sg-syms"></div>` : ''}
         <h3>Ring of runes</h3>
         <div class="field"><label>Words around the edge</label><input id="sg-text" value="${esc(sg.ring.text)}" placeholder="e.g. what is bound stays bound"></div>
+        <div class="field"><label>Where they sit</label><div class="chip-row" id="sg-rpos">${[['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']].map(([v, l]) => `<button type="button" class="chip ${(sg.ring.pos || 'top') === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div></div>
         ${alphas.length ? `<div class="field"><label>Written in</label><select id="sg-alpha"><option value="">Plain letters</option>${alphas.map(a => `<option value="${a.id}" ${sg.ring.alpha === a.id ? 'selected' : ''}>${esc(a.title)} (runes)</option>`).join('')}</select></div>`
           : '<p class="bm-help">Make a rune alphabet in Build to write these words in runes instead.</p>'}
       </aside></div>`;
     const ink = () => (DARK_INK[sg.bg] && sg.color === '#2b2118') ? DARK_INK[sg.bg] : sg.color;
     const colRow = window.UnwipKit.colours($('#sg-col', box), { value: ink(), picture: () => $('svg', $('#sg-stage', box)), onPick: h => { sg.color = h; drawSigil(); ctx.changed(); } });
-    const re = () => { drawSigil(); ctx.changed(); if (colRow.value !== ink()) colRow.set(ink()); };
-    $('#sg-n', box).oninput = e => { sg.n = +e.target.value; $('#sg-n-v', box).textContent = sg.n; re(); };
-    $('#sg-mirror', box).onchange = e => { sg.mirror = e.target.checked; re(); };
+    let paintFn = null, sgPart = null, symKept = false;
+    const re = () => { if (paintFn) paintFn(); else drawSigil(); partsList(); ctx.changed(); if (colRow.value !== ink()) colRow.set(ink()); };
+    // parts saved before each had its own symmetry take the sigil's, so they look the same as before
+    for (const x of sg.strokes) { if (!x.n) x.n = sg.n; if (typeof x.mirror !== 'boolean') x.mirror = !!sg.mirror; }
+    // Symmetry edits the part picked in Parts, or with none picked, the parts you draw next
+    const symOf = () => sgPart != null && sg.strokes[sgPart] ? sg.strokes[sgPart] : sg;
+    function symUI() {
+      if (sgPart != null && !sg.strokes[sgPart]) sgPart = null;
+      const t = symOf(), n = partN(sg, t), m = partM(sg, t), el = $('#sg-symfor', box);
+      if (el) el.innerHTML = sgPart != null ? `For <b>${KIND[sg.strokes[sgPart].t] || 'Line'} ${sgPart + 1}</b> only. <button type="button" class="btn small ghost" id="sg-symnew">Back to new parts</button>` : 'For the parts you draw next. Pick one in Parts to change its own.';
+      const nb = $('#sg-symnew', box); if (nb) nb.onclick = () => { sgPart = null; symUI(); partsSig = ''; re(); };
+      $('#sg-n', box).value = n; $('#sg-n-v', box).textContent = n; $('#sg-mirror', box).checked = m;
+    }
+    // Parts: every line, circle and dot, newest last; hover shows it in red on the sigil, × deletes it (owner, 18 Dec)
+    let partsSig = '';
+    const KIND = { pen: 'Pen line', line: 'Line', circle: 'Circle', dot: 'Dot' };
+    function partsList() {
+      const el = $('#sg-parts', box); if (!el) return;
+      const sig = sg.strokes.map(x => x.t + x.pts.length + ':' + partN(sg, x) + partM(sg, x)).join(',') + '|' + sgPart;
+      if (sig === partsSig && el.childElementCount) return; partsSig = sig;
+      el.innerHTML = sg.strokes.length ? sg.strokes.map((x, i) => `<div class="sg-part${sgPart === i ? ' on' : ''}" data-i="${i}"><button type="button" class="sg-part-n" data-pick title="Pick it to change its symmetry">${KIND[x.t] || 'Line'} ${i + 1}</button><small>${partN(sg, x)}×${partM(sg, x) ? ' · mirror' : ''}</small><button type="button" class="icon-btn small" data-del title="Delete" aria-label="Delete ${KIND[x.t] || 'Line'} ${i + 1}">×</button></div>`).join('')
+        : '<p class="bm-help">Nothing drawn yet. Each line, circle and dot shows here, to find and delete.</p>';
+      $$('.sg-part', el).forEach(row => {
+        const i = +row.dataset.i;
+        row.onmouseenter = () => { if (typeof showHi === 'function') showHi(i); };
+        row.onmouseleave = () => { if (typeof showHi === 'function') showHi(-1); };
+        row.querySelector('[data-del]').onclick = () => { keep(); sg.strokes.splice(i, 1); if (sgPart === i) sgPart = null; else if (sgPart > i) sgPart--; symUI(); if (typeof showHi === 'function') showHi(-1, true); re(); };
+        row.querySelector('[data-pick]').onclick = () => { sgPart = sgPart === i ? null : i; symUI(); partsSig = ''; re(); };
+      });
+    }
+    $('#sg-n', box).oninput = e => { const t = symOf(); if (t !== sg && !symKept) { keep(); symKept = true; } t.n = +e.target.value; $('#sg-n-v', box).textContent = t.n; re(); };
+    $('#sg-n', box).onchange = () => { symKept = false; };
+    $('#sg-mirror', box).onchange = e => { const t = symOf(); if (t !== sg) keep(); t.mirror = e.target.checked; re(); };
     $('#sg-guides', box).onchange = e => { sg.guides = e.target.checked; re(); };
     $('#sg-snap', box).onchange = e => { sg.snap = e.target.checked; ctx.changed(); };
     $('#sg-sm', box).oninput = e => { sg.smooth = +e.target.value; $('#sg-sm-v', box).textContent = sg.smooth || 'Off'; ctx.changed(); };
@@ -486,12 +539,31 @@
     $('#sg-bg', box).onchange = e => { sg.bg = e.target.value; re(); };
     $('#sg-star', box).onchange = e => { sg.star = e.target.value; if (sg.star && [5, 6, 7, 8].includes(+sg.star) && sg.n % +sg.star && !sg.strokes.length) { sg.n = +sg.star; $('#sg-n', box).value = sg.n; $('#sg-n-v', box).textContent = sg.n; } re(); };
     $('#sg-text', box).oninput = e => { sg.ring.text = e.target.value; re(); };
+    $$('#sg-rpos .chip', box).forEach(b => b.onclick = () => { sg.ring.pos = b.dataset.v; $$('#sg-rpos .chip', box).forEach(x => x.classList.toggle('on', x === b)); re(); });
     if ($('#sg-alpha', box)) $('#sg-alpha', box).onchange = e => { sg.ring.alpha = e.target.value; sgAlpha = alphas.find(a => a.id === sg.ring.alpha) || null; re(); };
-    $$('#sg-tool .chip', box).forEach(b => b.onclick = () => { sgTool = b.dataset.v; $$('#sg-tool .chip', box).forEach(x => x.classList.toggle('on', x === b)); if (hd) hd.refresh(); });
-    const keep = () => { sgUndo.push(JSON.stringify({ strokes: sg.strokes, syms: sg.syms || [] })); if (sgUndo.length > 60) sgUndo.shift(); };
-    $('#sg-undo', box).onclick = () => { if (!sgUndo.length) return; const u = JSON.parse(sgUndo.pop()); if (Array.isArray(u)) sg.strokes = u; else { sg.strokes = u.strokes; sg.syms = u.syms; } re(); if (typeof symsList === 'function') symsList(); };
-    $('#sg-clear', box).onclick = () => { keep(); sg.strokes = []; re(); };
-    $('#sg-rand', box).onclick = () => { keep(); sg.strokes = randomSigil(sg); re(); };
+    $$('#sg-tool .chip', box).forEach(b => b.onclick = () => { sgTool = b.dataset.v; if (typeof showHi === 'function' && rubHi >= 0) showHi(-1); $$('#sg-tool .chip', box).forEach(x => x.classList.toggle('on', x === b)); if (hd) hd.refresh(); });
+    // undo and redo (owner, 18 Dec): the buttons, and Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (Cmd on a Mac) while the sigil is open
+    const snap = () => JSON.stringify({ strokes: sg.strokes, syms: sg.syms || [] });
+    const keep = () => { sgUndo.push(snap()); if (sgUndo.length > 60) sgUndo.shift(); sgRedo = []; };
+    const restore = u => { u = JSON.parse(u); if (Array.isArray(u)) sg.strokes = u; else { sg.strokes = u.strokes; sg.syms = u.syms; } sgSel = null; symUI(); re(); if (typeof symsList === 'function') symsList(); };
+    const undoSg = () => { if (!sgUndo.length) return false; sgRedo.push(snap()); restore(sgUndo.pop()); return true; };
+    const redoSg = () => { if (!sgRedo.length) return false; sgUndo.push(snap()); restore(sgRedo.pop()); return true; };
+    $('#sg-undo', box).onclick = undoSg;
+    $('#sg-redo', box).onclick = redoSg;
+    if (sgKeys) document.removeEventListener('keydown', sgKeys, true);
+    sgKeys = e => {
+      if (!box.isConnected || !$('#sg-stage', box)) { document.removeEventListener('keydown', sgKeys, true); sgKeys = null; return; }
+      if (!box.offsetParent || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (document.querySelector('.modal-back')) return;
+      const k = e.key.toLowerCase(), redo = k === 'y' || (k === 'z' && e.shiftKey);
+      if (k !== 'z' && k !== 'y') return;
+      e.preventDefault(); e.stopPropagation();
+      if (redo) redoSg(); else undoSg();
+    };
+    document.addEventListener('keydown', sgKeys, true);
+    $('#sg-clear', box).onclick = () => { keep(); sg.strokes = []; sgPart = null; symUI(); re(); };
+    $('#sg-rand', box).onclick = () => { keep(); sg.strokes = randomSigil(sg).map(x => ({ ...x, n: sg.n, mirror: !!sg.mirror })); sgPart = null; symUI(); re(); };
     // ---- symbols: a list in the side panel (size, repeat, remove); Move drags them on the circle
     const SY = window.UnwipSymbols;
     const toMove = () => { sgTool = 'move'; $$('#sg-tool .chip', box).forEach(x => x.classList.toggle('on', x.dataset.v === 'move')); };
@@ -537,12 +609,34 @@
       }
     });
     symsList();
-    drawSigil();
+    drawSigil(); partsList(); symUI();
     const pt = e => { const svg = $('svg', stage), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10]; };
     const snapOn = p => sg.snap !== false ? snapPt(sg, p) : p;
-    let hover = null;
+    let hover = null, rubHi = -1;
+    // Rub out (owner, 18 Dec: it only measured to a shape's corner points, so the middle of a long line never counted):
+    // the distance to the line itself, in any of its copies around the circle; a dot by its middle, a circle by its edge
+    const segD = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+    const strokeDist = (s2, p) => {
+      if (s2.t === 'circle') return Math.abs(Math.hypot(p[0] - s2.pts[0][0], p[1] - s2.pts[0][1]) - Math.hypot(s2.pts[1][0] - s2.pts[0][0], s2.pts[1][1] - s2.pts[0][1]));
+      const pts = s2.t === 'line' ? [s2.pts[0], s2.pts[s2.pts.length - 1]] : s2.pts;
+      if (pts.length === 1) return Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]);
+      let d = Infinity; for (let k = 1; k < pts.length; k++) d = Math.min(d, segD(p, pts[k - 1], pts[k])); return d;
+    };
+    const variantsOf = (P, raw) => { const out = []; for (let k = 0; k < P.n; k++) for (const m of P.mirror ? [1, -1] : [1]) { const a = -2 * Math.PI * k / P.n, x = raw[0] * Math.cos(a) - raw[1] * Math.sin(a), y = raw[0] * Math.sin(a) + raw[1] * Math.cos(a); out.push([x * m, y]); } return out; };
+    const nearest = raw => {
+      let best = -1, bd = Math.max(6, sg.width * 1.6);
+      sg.strokes.forEach((s2, i) => { for (const v of variantsOf(partD(sg, s2), raw)) { const d = strokeDist(s2, v); if (d < bd) { bd = d; best = i; } } });
+      return { i: best, d: bd };
+    };
+    // the part about to go, in red, in every copy (hovering in Rub out, or over its row in Parts)
+    const hiliteOf = (i, col = '#d64545') => {
+      const s2 = sg.strokes[i]; if (!s2) return '';
+      const P = partD(sg, s2), n = copiesOf(P, s2.pts[0]).length, w = Math.max(2.5, sg.width + 2);
+      return `<g class="${col === '#d64545' ? 'sg-rubhi' : 'sg-picked'}" pointer-events="none" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity=".85">${[...Array(n)].map((_, j) => { const c = { ...s2, pts: s2.pts.map(q => copiesOf(P, q)[j]) }; return c.t === 'dot' ? `<circle cx="${c.pts[0][0]}" cy="${c.pts[0][1]}" r="${Math.max(3, sg.width * 1.2)}" fill="${col}" stroke="none"/>` : `<path d="${strokeD(c)}"/>`; }).join('')}</g>`;
+    };
+    var showHi = (i, quiet) => { rubHi = i; if (!quiet) paint(); };
     const ghost = p => p ? `<g class="sg-ghost" pointer-events="none">${copiesOf(sg, p).map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${sgTool === 'dot' ? Math.max(2.2, sg.width * 0.9) : 2.2}" fill="${sgTool === 'dot' ? '#e0663c' : 'none'}" stroke="#e0663c" stroke-width="${i ? .7 : 1.2}" opacity="${i ? .45 : .95}"/>`).join('')}</g>` : '';
-    const paint = () => { const st = $('#sg-stage', box); if (st) { st.innerHTML = sigilSVG(sg, sgAlpha && sgAlpha.data, '100%', { guides: sg.guides, overlay: ghost(hover) }); if (hd) hd.refresh(); } };
+    const paint = paintFn = () => { const st = $('#sg-stage', box); if (st) { st.innerHTML = sigilSVG(sg, sgAlpha && sgAlpha.data, '100%', { guides: sg.guides, guideD: partD(sg, symOf()), overlay: (sgPart != null ? hiliteOf(sgPart, '#3b6fd6') : '') + ghost(hover) + (rubHi >= 0 ? hiliteOf(rubHi) : '') }); partsList(); if (hd) hd.refresh(); } };
     // one finger at a time: a second finger cancels the line in progress (it used to start a second, runaway line), and
     // nothing draws again until every finger has lifted
     const downs = new Set(); let multi = false, active = null, raf = 0;
@@ -571,11 +665,8 @@
         keep(); sgMove = best; (() => { try { stage.setPointerCapture(e.pointerId); } catch {} })(); return;
       }
       if (sgTool === 'rub') {
-        // the nearest line, measured in the slice it was drawn in (or any of its copies)
-        let best = -1, bd = 8;
-        const variants = [];
-        for (let k = 0; k < sg.n; k++) for (const m of sg.mirror ? [1, -1] : [1]) { const a = -2 * Math.PI * k / sg.n, x = raw[0] * Math.cos(a) - raw[1] * Math.sin(a), y = raw[0] * Math.sin(a) + raw[1] * Math.cos(a); variants.push([x * m, y]); }
-        sg.strokes.forEach((s, i) => { for (const v of variants) for (const q of s.t === 'circle' ? [s.pts[0]] : s.pts) { const d = Math.hypot(q[0] - v[0], q[1] - v[1]) - (s.t === 'circle' ? Math.hypot(s.pts[1][0] - s.pts[0][0], s.pts[1][1] - s.pts[0][1]) : 0); if (Math.abs(d) < bd) { bd = Math.abs(d); best = i; } } });
+        // the nearest part (see nearest above)
+        const { i: best, d: bd } = nearest(raw); rubHi = -1;
         const hitSym = (sg.syms || []).findIndex(y => Math.hypot(raw[0] - y.x, raw[1] - y.y) < Math.max(10, 44 * y.s));
         if (hitSym >= 0 && (best < 0 || bd > 3)) { keep(); sg.syms.splice(hitSym, 1); sgSel = null; re(); if (typeof symsList === 'function') symsList(); return; }
         if (best >= 0) { keep(); sg.strokes.splice(best, 1); re(); }
@@ -583,8 +674,8 @@
       }
       const p = sgTool === 'pen' ? raw : snapOn(raw);
       keep(); (() => { try { stage.setPointerCapture(e.pointerId); } catch {} })();
-      if (sgTool === 'dot') { sgDraw = { t: 'dot', pts: [p] }; hover = p; paint(); return; }   // goes down on release
-      sgDraw = { t: sgTool, pts: [p, p], tip: p };
+      if (sgTool === 'dot') { sgDraw = { t: 'dot', pts: [p], n: sg.n, mirror: !!sg.mirror }; hover = p; paint(); return; }   // goes down on release
+      sgDraw = { t: sgTool, pts: [p, p], tip: p, n: sg.n, mirror: !!sg.mirror };
       sg.strokes.push(sgDraw); hover = null; paint();
     };
     stage.onpointermove = e => {
@@ -596,6 +687,7 @@
         const qx = raw[0] + M.ox, qy = raw[1] + M.oy, a = -2 * Math.PI * M.k / sg.n, bx = qx * Math.cos(a) - qy * Math.sin(a), by = qx * Math.sin(a) + qy * Math.cos(a);
         y.x = Math.round(bx * M.m * 10) / 10; y.y = Math.round(by * 10) / 10; if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawSigil(); }); return;
       }
+      if (!sgDraw && sgTool === 'rub' && e.pointerType !== 'touch') { const h = nearest(raw).i; if (h !== rubHi) { rubHi = h; paintSoon(); } return; }
       if (!sgDraw) { if (e.pointerType === 'touch' || sgTool === 'rub' || sgTool === 'move') return; hover = sgTool === 'pen' ? raw : snapOn(raw); paintSoon(); return; }
       if (sgDraw.t === 'dot') { sgDraw.pts[0] = snapOn(raw); hover = sgDraw.pts[0]; paintSoon(); return; }
       if (sgDraw.t === 'pen') {
@@ -607,7 +699,7 @@
       } else sgDraw.pts[1] = snapOn(raw);
       paintSoon();
     };
-    stage.onpointerleave = () => { if (!sgDraw && hover) { hover = null; paint(); } };
+    stage.onpointerleave = () => { if (!sgDraw && (hover || rubHi >= 0)) { hover = null; rubHi = -1; paint(); } };
     const finish = e => {
       downs.delete(e.pointerId);
       if (multi) { if (!downs.size) { multi = false; active = null; } return; }

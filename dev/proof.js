@@ -319,20 +319,26 @@ window.UnwipProof = (function () {
   const size = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e7 ? Math.round(b / 1e6) + ' MB' : (b / 1e6).toFixed(1) + ' MB';
 
   // ================================================================== THE PROOF OF WRITING SCREEN
+  // Screen video size and smoothness (owner, 18 Dec: "720p or 1080p", and smoother, like the timelapse). Two picks in
+  // the Record window; each pair has its own entry. The size is the most it records: a smaller window stays its own size.
+  // Bitrates are for that size at that frame rate, for screen content (mostly still, sharp text).
   const QUALITY = [
-    { id: 'small', label: 'Small', bps: 800e3, fps: 10, note: 'fine for showing the writing' },
-    { id: 'standard', label: 'Standard', bps: 2e6, fps: 15, note: 'sharp text, smooth enough' },
-    { id: 'sharp', label: 'Sharp', bps: 5e6, fps: 30, note: 'for YouTube and big screens' }
-  ];
-  // The bitrates are for a 1080p screen at each level's frame rate. An iPhone or iPad gives the whole screen at full
-  // size and 30 frames a second (owner, 18 Dec: on a phone at Standard that's about three times the pixels for the
-  // same bits, so dark areas went blocky, with ghosts and a shimmer). So the bitrate grows with the screen actually
-  // given, to the same sharpness per pixel, never lower than the level's own, at most 16 Mbit/s.
-  const BASE_PX = 1920 * 1080, MAX_BPS = 16e6;
-  const fitBps = (q, w, h, fps) => Math.round(Math.min(MAX_BPS, Math.max(q.bps, q.bps * (w * h * Math.min(fps || 30, 30)) / (BASE_PX * q.fps))));
+    { id: '720-30', size: '720p', w: 1280, h: 720, fps: 30, bps: 2.5e6 },
+    { id: '720-60', size: '720p', w: 1280, h: 720, fps: 60, bps: 4e6 },
+    { id: '1080-30', size: '1080p', w: 1920, h: 1080, fps: 30, bps: 5e6 },
+    { id: '1080-60', size: '1080p', w: 1920, h: 1080, fps: 60, bps: 8e6 }
+  ].map(q => ({ ...q, label: `${q.size} · ${q.fps} fps` }));
+  const qFor = (size, fps) => QUALITY.find(q => q.size === size && q.fps === fps) || QUALITY[2];
+  const lastQ = () => { try { const id = localStorage.getItem('unwip-video-q'), i = QUALITY.findIndex(q => q.id === id); return i < 0 ? 2 : i; } catch { return 2; } };
+  // An iPhone or iPad gives the whole screen at full size whatever is asked (owner, 18 Dec: at the old Standard that was
+  // about three times the pixels for the same bits, so dark areas went blocky, with ghosts and a shimmer). So the bitrate
+  // grows with the screen actually given, to the same sharpness per pixel, never lower than the choice's own, at most
+  // 16 Mbit/s.
+  const MAX_BPS = 16e6;
+  const fitBps = (q, w, h, fps) => Math.round(Math.min(MAX_BPS, Math.max(q.bps, q.bps * (w * h * Math.min(fps || q.fps, 60)) / (q.w * q.h * q.fps))));
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // for the size warning before it starts: this device's whole screen on iPhone and iPad, a 1080p window elsewhere
-  const guessBps = q => { if (!isIOS()) return q.bps; const d = window.devicePixelRatio || 1; return fitBps(q, screen.width * d, screen.height * d, 30); };
+  const guessBps = q => { if (!isIOS()) return q.bps; const d = window.devicePixelRatio || 1; return fitBps(q, screen.width * d, screen.height * d, q.fps); };
   const perHour = q => guessBps(q) / 8 * 3600;      // bytes an hour, at most
   const canVideo = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.MediaRecorder);
 
@@ -349,7 +355,7 @@ window.UnwipProof = (function () {
     const list = inBook ? await api.proofList(S.slug).catch(() => []) : [];
     const books = inBook ? [] : await api.listProjects().catch(() => []);
     let info = !api.web && api.videoInfo ? await api.videoInfo(recDir()).catch(() => null) : null;
-    let qi = 1;
+    let qi = lastQ();
     const body = document.createElement('div'); body.className = 'pf-dialog';
     const draw = () => {
       const q = QUALITY[qi], hour = perHour(q);
@@ -371,8 +377,10 @@ window.UnwipProof = (function () {
           <h3>Screen video <span class="pf-tag warn">big files</span></h3>
           ${canVideo() ? `
           <p>Records Unwip’s window as a video, like a screen recorder.${api.web ? ' Your browser will ask what to share: choose this tab or window.' : ''}</p>
-          <div class="pf-warn"><b>⚠ Screen videos get big.</b> At ${q.label} quality, up to <b>${size(hour)} for every hour</b> you record: a 3-hour session can be <b>${size(hour * 3)}</b>. Make sure there’s room before a long session${api.web ? '' : ', and stop it when you’re done'}.</div>
-          <div class="pf-q">${QUALITY.map((x, j) => `<label><input type="radio" name="pf-q" value="${j}"${j === qi ? ' checked' : ''}> <b>${x.label}</b> · up to ${size(perHour(x))}/hour · ${x.note}</label>`).join('')}</div>
+          <div class="pf-warn"><b>⚠ Screen videos get big.</b> At ${q.label}, up to <b>${size(hour)} for every hour</b> you record: a 3-hour session can be <b>${size(hour * 3)}</b>. Make sure there’s room before a long session${api.web ? '' : ', and stop it when you’re done'}.</div>
+          <div class="pf-q"><span class="pf-qh">Size</span>${['720p', '1080p'].map(z => `<label><input type="radio" name="pf-size" value="${z}"${q.size === z ? ' checked' : ''}> <b>${z}</b> · ${z === '720p' ? 'smaller files, fine on phones' : 'sharp text, for YouTube and big screens'}</label>`).join('')}</div>
+          <div class="pf-q"><span class="pf-qh">Smoothness</span>${[30, 60].map(f => `<label><input type="radio" name="pf-fps" value="${f}"${q.fps === f ? ' checked' : ''}> <b>${f} fps</b> · ${f === 30 ? 'smooth, smaller files' : 'smoothest, like a game recording, bigger files'}</label>`).join('')}</div>
+          <p class="pf-small">${isIOS() ? `iPhone and iPad record the whole screen at its own size; ${q.size} sets how sharp it is kept.` : `A window smaller than ${q.size} is recorded at its own size.`}</p>
           ${info && info.free != null ? `<p class="pf-small">Free space: <b>${size(info.free)}</b>, about ${Math.max(0, Math.floor(info.free / hour))} hours at this quality. Videos are saved in <b>${esc(info.folder)}</b>.${api.platform === 'darwin' ? ' The first time, your Mac may ask you to allow screen recording for Unwip.' : ''}</p>` : ''}
           ${api.web ? `<p class="pf-small">${window.showSaveFilePicker ? 'You’ll choose where to save it first, and it’s written there as you go.' : 'This browser keeps the video in memory until you stop, then downloads it, so keep browser recordings short (under about 30 minutes).'}</p>` : ''}
           <div class="pf-row"><button class="btn primary" id="pf-video">⏺ Start screen video</button></div>
@@ -383,7 +391,8 @@ window.UnwipProof = (function () {
       $$('[data-book]', body).forEach(c => c.onchange = async () => { await setReplayFor(c.dataset.book, c.checked); U.toast(c.checked ? 'Replay is on for that book: it records whenever the book is open.' : 'Replay is off for that book.'); });
       if (inBook) $('#pf-replay', body).onchange = async e => { await setReplay(e.target.checked); U.toast(e.target.checked ? 'Replay is on for this book: everything you write from now is recorded.' : 'Replay is off for this book.'); };
       if (inBook) $('#pf-list', body).onclick = () => { closeDlg(); recordings(); };
-      $$('input[name="pf-q"]', body).forEach(r => r.onchange = () => { qi = +r.value; draw(); });
+      const pick = () => { const z = ($('input[name="pf-size"]:checked', body) || {}).value || q.size, f = +(($('input[name="pf-fps"]:checked', body) || {}).value || q.fps); qi = QUALITY.indexOf(qFor(z, f)); try { localStorage.setItem('unwip-video-q', QUALITY[qi].id); } catch {} draw(); };
+      $$('input[name="pf-size"], input[name="pf-fps"]', body).forEach(r => r.onchange = pick);
       const vb = $('#pf-video', body); if (vb) vb.onclick = () => { closeDlg(); startVideo(QUALITY[qi], info); };
       const rm = $('#pf-remind', body); if (rm) rm.onchange = () => setRemind(rm.checked);
       saveBox(body, (d, i2) => { if (i2) { info = i2; draw(); } });
@@ -693,7 +702,9 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
   }
 
   // a recorded WebM gets its length and an index, so players can skip through it (left as it was if that fails)
+  // A recorded MP4 comes in pieces (mp4fix.js): it gets one full index. Both are left as they were if that fails.
   async function seekable(bytes, type) {
+    if (/mp4/.test(type) && window.UnwipMp4) { try { return await window.UnwipMp4.fixBytes(bytes); } catch (e) { console.error('mp4 fix', e); return bytes; } }
     if (!/webm/.test(type) || !window.UnwipWebm) return bytes;
     try { return await window.UnwipWebm.fixBytes(bytes); } catch (e) { console.error('webm fix', e); return bytes; }
   }
@@ -710,7 +721,7 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
     // iPhone and iPad: ask with nothing extra. The extra hints are for desktop browsers, and the iOS sheet offers
     // "Safari" (just the app), which fails for a web app added to the Home Screen; Share Entire Screen works.
     const ios = isIOS();
-    const ask = ios ? { video: true, audio: false } : { video: { frameRate: q.fps, width: { max: 1920 }, height: { max: 1200 } }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' };
+    const ask = ios ? { video: true, audio: false } : { video: { frameRate: q.fps, width: { max: q.w }, height: { max: q.h } }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' };
     try { if (api.videoArm) await api.videoArm(); stream = await navigator.mediaDevices.getDisplayMedia(ask); }
     catch (e) {
       console.error('screen video', e && (e.name + ': ' + e.message));

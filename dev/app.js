@@ -1075,7 +1075,7 @@
   async function templateGallery() {
     let pick = 0;
     const body = document.createElement('div'); body.className = 'tg';
-    const mine = (S.settings.myTemplates || []).map(t => [t.icon || '🗂️', t.title, t.singular, t.fields, t.sections, t.id]);
+    const mine = (S.settings.myTemplates || []).filter(t => !t.sheetKind).map(t => [t.icon || '🗂️', t.title, t.singular, t.fields, t.sections, t.id]);
     const list = [...mine, ...TEMPLATES, ['✏️', 'Make your own…', 'Entry', ['Name', 'Aliases'], ['Description', 'Notes']]];
     const taken = new Set(S.project.binder.filter(n => n.root).map(n => (n.title || '').toLowerCase()));
     body.innerHTML = `<p class="hint">A template section sits in your binder like Characters or Places. Every new entry in it starts from the same sheet, so you fill in the blanks instead of starting from nothing.</p>
@@ -1135,32 +1135,49 @@
     const body = document.createElement('div');
     const f = existing || { title: '', singular: '', fields: ['Name', 'Aliases'], sections: ['Description', 'Notes'] };
     let icon = f.icon || '';
-    const isMine = !!(S.settings.myTemplates || []).find(t => t.title.toLowerCase() === (f.title || '').toLowerCase());
+    const isMine = !!(S.settings.myTemplates || []).find(t => !t.sheetKind && t.title.toLowerCase() === (f.title || '').toLowerCase());
+    // your own sheets for Characters, Places or Items (owner, 18 Dec), kept with your templates so they reach your
+    // other devices the same way; shown with the ready-made ones under Start from, in every book
+    const ownSheets = opts.sheetKind ? mySheets(opts.sheetKind) : [];
     body.className = 'cs-dlg' + (opts.sheetOnly ? ' sheet-only' : '');
     body.innerHTML = `<p>${opts.sheetOnly ? `Change what every new entry in “${esc(f.title)}” starts with: add fields like Class or Role, or headings like Goals. Your existing entries can get the new ones too (you’ll be asked next).` : 'Make a section for anything your story needs: factions, magic systems, creatures, ships, gods… Each new entry starts from the sheet you set up here.'}</p>
       <div class="cs-cols"><div class="form-grid">
         <div class="field full cs-name"><label>Section name</label><div class="cs-row"><button type="button" class="cs-icon" id="cs-icon" title="Choose an icon">${iconMarkup(icon) || '🗂️'}</button><input type="text" id="cs-title" value="${esc(f.title)}" placeholder="e.g. Factions"></div></div>
         <div class="field cs-single-f"><label>One entry is called a…</label><input type="text" id="cs-single" value="${esc(f.singular || '')}" placeholder="e.g. Faction"></div>
-        ${opts.presets ? `<div class="field full"><label>Start from</label><div class="chip-row cs-presets">${Object.keys(opts.presets).map(k => `<button type="button" class="chip" data-preset="${esc(k)}">${esc(k)}</button>`).join('')}</div></div>` : ''}
+        ${opts.presets ? `<div class="field full"><label>Start from</label><div class="chip-row cs-presets">${Object.keys(opts.presets).map(k => `<button type="button" class="chip" data-preset="${esc(k)}">${esc(k)}</button>`).join('')}${ownSheets.map(t => `<span class="chip cs-mine" data-mine="${esc(t.id)}"><span data-use>★ ${esc(t.title)}</span><button type="button" class="cs-mine-del" data-del title="Delete this sheet of yours (books already using it keep it)" aria-label="Delete ${esc(t.title)}">×</button></span>`).join('')}</div></div>` : ''}
         <div class="field full"><label>Fields at the top of each sheet (comma separated). Keep “Name” and “Aliases” for name suggestions.</label><input type="text" id="cs-fields" value="${esc(f.fields.join(', '))}"></div>
         <div class="field full"><label>Headings below (comma separated)</label><input type="text" id="cs-sections" value="${esc(f.sections.join(', '))}"></div>
+        ${opts.sheetKind ? `<div class="field full cs-savesheet"><label class="check"><input type="checkbox" id="cs-savesheet"> Save it as one of my sheets, for every book</label><input type="text" id="cs-sheetname" placeholder="Name it, e.g. My ${esc((f.singular || 'entry').toLowerCase())} sheet" value=""></div>` : ''}
         ${(opts.offerSave || opts.forceSave) && !opts.sheetOnly ? `<label class="check full"><input type="checkbox" id="cs-save" ${!existing || isMine || opts.forceSave ? 'checked' : ''}> Save as one of my templates, so I can add it to other projects from + New</label>` : ''}
       </div><div class="cs-prev"><div class="tg-cap">Each new entry looks like this:</div><div id="cs-sheet"></div></div></div>`;
     const list = id => $('#' + id, body).value.split(',').map(x => x.trim()).filter(Boolean);
     const read = () => { const title = $('#cs-title', body).value.trim(); return { title, singular: $('#cs-single', body).value.trim() || title.replace(/s$/i, '') || 'Entry', fields: list('cs-fields'), sections: list('cs-sections'), icon }; };
     const redraw = () => { const r = read(); $('#cs-sheet', body).innerHTML = sheetPreviewHTML(icon || '🗂️', r.singular, r.fields, r.sections); };
     body.addEventListener('input', redraw); redraw();
-    $$('[data-preset]', body).forEach(b => b.onclick = () => { const pr = opts.presets[b.dataset.preset]; $('#cs-fields', body).value = pr[0].join(', '); $('#cs-sections', body).value = pr[1].join(', '); $$('[data-preset]', body).forEach(x => x.classList.toggle('on', x === b)); redraw(); });
+    $$('[data-preset]', body).forEach(b => b.onclick = () => { const pr = opts.presets[b.dataset.preset]; $('#cs-fields', body).value = pr[0].join(', '); $('#cs-sections', body).value = pr[1].join(', '); $$('[data-preset], [data-mine]', body).forEach(x => x.classList.toggle('on', x === b)); redraw(); });
+    $$('[data-mine]', body).forEach(b => {
+      const t = ownSheets.find(x => x.id === b.dataset.mine);
+      b.querySelector('[data-use]').onclick = () => { $('#cs-fields', body).value = t.fields.join(', '); $('#cs-sections', body).value = t.sections.join(', '); $$('[data-preset], [data-mine]', body).forEach(x => x.classList.toggle('on', x === b)); const n2 = $('#cs-sheetname', body); if (n2) n2.value = t.title; redraw(); };
+      b.querySelector('[data-del]').onclick = async e => { e.stopPropagation(); S.settings = await api.setSettings({ myTemplates: (S.settings.myTemplates || []).filter(y => y.id !== t.id) }); b.remove(); toast(`Deleted your “${esc(t.title)}” sheet. Books already using it keep it.`); };
+    });
+    const sn = $('#cs-sheetname', body); if (sn) sn.addEventListener('input', () => { $('#cs-savesheet', body).checked = !!sn.value.trim(); });
     $('#cs-icon', body).onclick = async () => { const r = await pickIcon(icon, read().title || 'this section'); if (!r) return; icon = r.icon; $('#cs-icon', body).innerHTML = iconMarkup(icon) || '🗂️'; redraw(); };
     const ok = await modal({ title: opts.sheetOnly ? `The sheet for “${existing.title}”` : existing && existing.id ? `Edit “${existing.title}”` : existing ? `Set up “${existing.title}”` : 'New template section', body, wide: true,
       buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, ...(opts.resetTo ? [{ label: 'Back to the standard sheet', value: 'reset', kind: 'ghost' }] : []), { label: existing && existing.id ? 'Save' : 'Create section', value: true, kind: 'primary' }] });
     if (!ok) return null;
     if (ok === 'reset') return { ...opts.resetTo, reset: true };
     const r = read();
+    if (opts.sheetKind && $('#cs-savesheet', body).checked) {
+      const name = ($('#cs-sheetname', body).value || '').trim() || `My ${(f.singular || 'entry').toLowerCase()} sheet`;
+      const rest = (S.settings.myTemplates || []).filter(t => !(t.sheetKind === opts.sheetKind && t.title.toLowerCase() === name.toLowerCase()));
+      rest.unshift({ id: uid(), sheetKind: opts.sheetKind, title: name, fields: r.fields, sections: r.sections });
+      S.settings = await api.setSettings({ myTemplates: rest });
+      toast(`Saved “${esc(name)}”. It’s under Start from when you edit the sheet in any book.`, '', 5000);
+    }
     if (!r.title) return null;
     if (!r.icon) delete r.icon;
     if ($('#cs-save', body) && $('#cs-save', body).checked) {
-      const mineList = (S.settings.myTemplates || []).filter(t => t.title.toLowerCase() !== r.title.toLowerCase());
+      const mineList = (S.settings.myTemplates || []).filter(t => t.sheetKind || t.title.toLowerCase() !== r.title.toLowerCase());
       mineList.unshift({ id: uid(), title: r.title, singular: r.singular, fields: r.fields, sections: r.sections, icon: r.icon || '' });
       S.settings = await api.setSettings({ myTemplates: mineList });
       toast(`Saved “${esc(r.title)}” to your templates. It’s in + New › New template section in every book.`, '', 5000);
@@ -1202,10 +1219,20 @@
     }
   };
   // Characters, Places and Items: change the fields and headings their new entries start with
+  const mySheets = kind => (S.settings.myTemplates || []).filter(t => t.sheetKind === kind);
+  // every sheet a new character, place or item can start from: the ready-made ones, then your own (★)
+  const sheetChoices = kind => [...Object.entries(SHEET_PRESETS[kind] || {}).map(([k, v]) => ({ id: 'p:' + k, title: k, fields: v[0], sections: v[1] })),
+    ...mySheets(kind).map(t => ({ id: 'm:' + t.id, title: '★ ' + t.title, fields: t.fields, sections: t.sections, mine: t.id }))];
+  // save a sheet of your own (from Build › Character, or the sheet window), replacing one of the same name
+  async function saveMySheet(kind, name, fields, sections) {
+    const rest = (S.settings.myTemplates || []).filter(t => !(t.sheetKind === kind && t.title.toLowerCase() === name.toLowerCase()));
+    rest.unshift({ id: uid(), sheetKind: kind, title: name, fields, sections });
+    S.settings = await api.setSettings({ myTemplates: rest });
+  }
   async function editSheet(n) {
     const was = sheetFor(n), std = { fields: SHEETS[n.kind], sections: SHEET_SECTIONS[n.kind] };
     const custom = !!(n.fields || n.sections);
-    const r = await sectionDialog({ title: n.title, singular: (NEW_TITLE[n.kind] || 'entry').replace(/^New /i, ''), fields: was.fields, sections: was.sections, icon: '', id: n.id }, { sheetOnly: true, resetTo: custom ? std : null, presets: SHEET_PRESETS[n.kind] });
+    const r = await sectionDialog({ title: n.title, singular: (NEW_TITLE[n.kind] || 'entry').replace(/^New /i, ''), fields: was.fields, sections: was.sections, icon: '', id: n.id }, { sheetOnly: true, resetTo: custom ? std : null, presets: SHEET_PRESETS[n.kind], sheetKind: n.kind });
     if (!r) return;
     const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
     if (r.reset || (same(r.fields, std.fields) && same(r.sections, std.sections))) { delete n.fields; delete n.sections; }
@@ -5225,7 +5252,7 @@
     renderBinder, refreshPlanView, updateStatus, updateCountsSoon, openDoc, addNode, setWriter, setRevise,
     beginSprint, typewriterScroll, applyTheme, insertCleanHTML, resyncWords, openSplit, takeSnapshot, uid,
     reloadProjectMeta, showLibrary, openProject, leaveProject: () => leaveProject(), importScrivener: () => importScrivener(), DEFAULT_STYLE, setView: v => setView(v), importWordProject: () => importWordProject(), newProjectTemplate: () => newProjectTemplate(), ROOTS,
-    tidyBlankLines, sectionDialog, sheetFor, scheduleNames, fontOptionsHTML, applyStyle, markScenes, docBlocks, rejectChanges, acceptChanges, isTitlePage, compileManuscript, templateGallery, continueWriting, noteLastPlace, caretOffset,
+    tidyBlankLines, sectionDialog, sheetFor, sheetChoices, saveMySheet, scheduleNames, fontOptionsHTML, applyStyle, markScenes, docBlocks, rejectChanges, acceptChanges, isTitlePage, compileManuscript, templateGallery, continueWriting, noteLastPlace, caretOffset,
     openPreview, snapshotsDialog, openSettings, flushAll, holdSync, isMine, hereName, importSources, goalsDialog, writtenOn, dayKey, streaks, dial, manuscriptWords, openFind, openSearch, splitAtCursor, setMode, level: m => level(m), restoreRange, refreshToolbar, styleForm, applyStyleNow, refreshSnapCount
   };
 })();

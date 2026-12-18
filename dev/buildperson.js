@@ -26,9 +26,35 @@
     open(item, main, ctx) {
       it = item; it.data = Object.assign(blank(), it.data || {});
       main.innerHTML = `<div class="bp-page"><p class="hint bp-lead">A character of your world, not in a book yet. When you want them in one, use <b>Add to book…</b> at the top: there they get a character sheet and a place in the Story Bible.</p>
+        ${U.sheetChoices ? `<div class="bp-sheetbar"><label>Sheet <select id="bp-start"><option value="">Start from…</option>${U.sheetChoices('characters').map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></label><button type="button" class="btn small ghost" id="bp-savesheet">Save as my sheet…</button></div>` : ''}
         <div class="bp-sheet" contenteditable="true" spellcheck="true">${it.data.html || '<p><br></p>'}</div></div>`;
       box = $('.bp-sheet', main);
       box.oninput = () => { it.data.html = box.innerHTML; ctx.changed(); };
+      // Start from a ready-made sheet or one of yours, and save this page's layout as one of yours (owner, 18 Dec)
+      const st = $('#bp-start', main);
+      if (st) st.onchange = async () => {
+        const c = U.sheetChoices('characters').find(x => x.id === st.value); st.value = ''; if (!c) return;
+        const filled = [...box.querySelectorAll('p')].some(p => { const b = p.querySelector('b'); const rest = (b ? p.textContent.slice(b.textContent.length) : p.textContent).trim(); return rest && rest !== (it.title || '').trim(); });
+        if (filled && !await U.confirmBox(`Start from ${esc(c.title.replace(/^★ /, ''))}?`, 'This page has writing on it. It will be replaced by the new sheet (Undo with Ctrl+Z straight after, while the page is open).', 'Replace it')) return;
+        const nameF = c.fields.find(f => /\bname\b/i.test(f));
+        const html = c.fields.map(f => `<p><b>${esc(f)}:</b> ${f === nameF ? esc(it.title || '') : ''}</p>`).join('') + c.sections.map(x => `<h2>${esc(x)}</h2><p><br></p>`).join('');
+        box.focus(); const r = document.createRange(); r.selectNodeContents(box); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        if (!document.execCommand('insertHTML', false, html)) box.innerHTML = html;
+        it.data.html = box.innerHTML; ctx.changed();
+      };
+      const sv = $('#bp-savesheet', main);
+      if (sv) sv.onclick = async () => {
+        const fields = [...box.querySelectorAll('p > b:first-child')].map(b => b.textContent.replace(/:\s*$/, '').trim()).filter(Boolean);
+        const sections = [...box.querySelectorAll('h1, h2, h3')].map(h => h.textContent.trim()).filter(Boolean);
+        if (!fields.length && !sections.length) { U.toast('Add some fields (a bold label like <b>Weapon:</b>) or headings first, then save them as your sheet.'); return; }
+        const body = document.createElement('div');
+        body.innerHTML = `<p class="hint">Saves the fields and headings of this page (not what's written in them), to start other characters from, here and in any book.</p><div class="field"><label>Name</label><input type="text" id="bp-sheetname" maxlength="60" placeholder="e.g. My fantasy sheet"></div><p class="hint">Fields: ${esc(fields.join(', ') || 'none')}<br>Headings: ${esc(sections.join(', ') || 'none')}</p>`;
+        const ok = await U.modal({ title: 'Save as my sheet', body, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Save', value: true, kind: 'primary' }], onOpen: back => setTimeout(() => back.querySelector('#bp-sheetname').focus(), 50) });
+        const name = ok ? body.querySelector('#bp-sheetname').value.trim() || 'My character sheet' : ''; if (!name) return;
+        await U.saveMySheet('characters', name, fields, sections);
+        U.toast(`Saved “${esc(name)}”. It’s under Sheet when you make a character, and Start from in any book.`, '', 5000);
+        if (st) st.innerHTML = `<option value="">Start from…</option>${U.sheetChoices('characters').map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}`;
+      };
     },
     thumb: item => B.svgURL(cardSVG(item)),
     picture: item => B.svgCanvas(cardSVG(item), 640, 400),

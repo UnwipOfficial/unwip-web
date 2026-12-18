@@ -94,9 +94,21 @@
     </div>`;
     shot();
   }
+  let shotSeq = 0;
   function shot() {
     const d = it.data, L = Math.max(1, Math.min(+d.maxLevel || 30, +d.show || 1));
-    const s = $('#bs-shot', box); if (s) s.innerHTML = `<img alt="" src="${B.svgURL(screenSVG(it, d, L))}">`;
+    // the new picture is decoded before it replaces the old one: swapping straight in showed a blank or half-drawn
+    // frame on iPad while dragging Show at level (owner, 18 Dec); only the latest one is shown
+    const s = $('#bs-shot', box);
+    if (s) {
+      const url = B.svgURL(screenSVG(it, d, L)), cur = s.querySelector('img'), mine = ++shotSeq;
+      if (!cur) s.innerHTML = `<img alt="" src="${url}">`;
+      else if (cur.getAttribute('src') !== url) {
+        const nx = new Image(); nx.alt = ''; nx.src = url;
+        const swap = () => { if (mine !== shotSeq || !s.isConnected) return; const c2 = s.querySelector('img'); if (c2) c2.replaceWith(nx); else s.appendChild(nx); };
+        (nx.decode ? nx.decode() : Promise.resolve()).then(swap, swap);
+      }
+    }
     const l = $('#bs-lines', box); if (l) l.textContent = bracketLines(it, d, L).join('\n');
     const lb = box.querySelector('.bs-lv b'); if (lb) lb.textContent = L;
     $$('.bs-levels tr[data-level]', box).forEach(r => r.classList.toggle('on', +r.dataset.level === L));

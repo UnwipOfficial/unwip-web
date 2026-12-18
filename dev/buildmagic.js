@@ -144,7 +144,25 @@
     window.UnwipKit.colours($('#bm-acc', page), { value: lookOf(d).accent, reset: 'Style colour', picture: () => $('#bm-pic img', box), onPick: h => { d.look = Object.assign(lookOf(d), { accent: h }); save(); drawPic(); } });
     drawPic();
   }
-  function drawPic() { const b = box && $('#bm-pic', box); if (b) b.innerHTML = `<img alt="" src="${B.svgURL(cardSVG(it, 800, 500))}">`; }
+  // The picture on the page is a finished image (made from the drawing at twice its size), not the drawing itself:
+  // pinch-zooming the page on iPad redrew the drawing at every step and the picture flickered (owner, 18 Dec). The new
+  // one replaces the old only once it's ready, and only the latest is kept.
+  let picSeq = 0, picURL = '';
+  async function drawPic() {
+    const b = box && $('#bm-pic', box); if (!b) return;
+    const mine = ++picSeq, svg = cardSVG(it, 800, 500);
+    if (!b.querySelector('img')) b.innerHTML = `<img alt="" src="${B.svgURL(svg)}">`;   // at once the first time
+    try {
+      const c = await B.svgCanvas(svg, 1600, 1000);
+      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      if (mine !== picSeq || !blob || !b.isConnected) return;
+      const url = URL.createObjectURL(blob), nx = new Image(); nx.alt = ''; nx.src = url;
+      try { await nx.decode(); } catch {}
+      if (mine !== picSeq || !b.isConnected) { URL.revokeObjectURL(url); return; }
+      const cur = b.querySelector('img'); if (cur) cur.replaceWith(nx); else b.appendChild(nx);
+      if (picURL) URL.revokeObjectURL(picURL); picURL = url;
+    } catch { if (mine === picSeq) b.innerHTML = `<img alt="" src="${B.svgURL(svg)}">`; }
+  }
   async function bigPic() {
     const body = document.createElement('div'); body.className = 'bm-big';
     body.innerHTML = `<img alt="${esc(it.title || 'Magic system')}" src="${B.svgURL(cardSVG(it, 1600, 1000))}">`;
@@ -382,7 +400,7 @@
     // the summary, written on ruled lines
     const sum = L.summary ? wrapW(d.answers.summary, 54, 3) : [];
     let y = 176;
-    const rule = yy => `<path d="M120 ${yy + 6}H680" stroke="${P.line}" stroke-width=".7" opacity=".45"/>`;
+    const rule = (yy, r = 680) => `<path d="M120 ${yy + 6}H${r}" stroke="${P.line}" stroke-width=".7" opacity=".45"/>`;
     let body = sum.map((l, i) => `${rule(y + i * 28)}<text x="124" y="${y + i * 28}" font-family="${F}" font-style="italic" font-size="20" fill="${P.soft}">${x(l)}</text>`).join('');
     y += sum.length ? sum.length * 28 + 22 : 8;
     // the costs: a ledger, name, dotted leader, then the weight in numerals and words
@@ -395,7 +413,8 @@
       costs.forEach(c => {
         const nm = (c.name || 'unnamed').slice(0, 22), right = `${ROMAN[c.weight || 1] || ''} · ${WEIGHT[c.weight] || ''}`;
         const l0 = 138 + nm.length * 11.6, l1 = ledgerR - right.length * 8.6 - 10;
-        body += `${rule(y)}<text x="124" y="${y}" font-family="${F}" font-size="19" fill="${P.ink}">${x(nm)}</text>
+        // its ruled line stops with the price column, so it never runs into the kinds of magic beside it (owner, 18 Dec)
+        body += `${rule(y, ledgerR + 6)}<text x="124" y="${y}" font-family="${F}" font-size="19" fill="${P.ink}">${x(nm)}</text>
           ${l1 > l0 + 8 ? `<path d="M${l0.toFixed(1)} ${y - 2}H${l1.toFixed(1)}" stroke="${P.soft}" stroke-width="1.6" stroke-dasharray="1 5" stroke-linecap="round" opacity=".7"/>` : ''}
           <text x="${ledgerR}" y="${y}" text-anchor="end" font-family="${F}" font-style="italic" font-size="17" fill="${P.accent}">${x(right)}</text>`;
         y += 30;
