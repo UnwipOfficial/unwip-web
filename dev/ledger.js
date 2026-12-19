@@ -20,6 +20,10 @@ window.UnwipLedger = (function () {
   // [Status: Name]: the name must look like a name (Greg, Mina Harker, Ace of Spades), not a mood or a description
   // ("[Status: feeling victorious over older sister]" is a joke status, not a character)
   const NAMEISH = s => { const w = s.trim().split(/\s+/); return w.length <= 4 && /^\p{Lu}/u.test(w[0]) && w.every(x => /^\p{Lu}/u.test(x) || /^(of|the|de|da|di|von|van|du|le|la|al|bin|ibn|and)$/.test(x)); };
+  const GONE = /\b(lost|removed|consumed|used up|sold|destroyed|broken|shattered|dropped|discarded|stolen|given away|forgotten|revoked|failed|abandoned)\b/;
+  // [Level Up! Choose one: Riposte / Wide Arc / Iron Skin], [Skill Choice: A, B or C], [Skills Offered: …]: what a
+  // character could have taken (owner, 19 Dec: a skill tree shows the ones passed over). Nothing is gained from these.
+  const OFFER = /^(?:.{0,60}?\b)?(?:choose|choice|choices|options?|offered|on offer|pick)\b[^:]{0,30}:\s*(.+)$/i;
   const GET = /^(?:new\s+)?(skill|spell|ability|perk|trait|item|title|class|achievement|quest)\b([^:]*):\s*(.+)$/i;
 
   const chapters = () => { const out = [], r = U.findNode('root-manuscript'); if (r) U.walkTree(r.node.children || [], n => { if (n.type === 'doc') out.push(n); }); return out; };
@@ -34,7 +38,7 @@ window.UnwipLedger = (function () {
   const num = s => +String(s).replace(/,/g, '');
 
   async function scan() {
-    const chs = chapters(), events = [], stats = new Map(), got = new Map(), prose = [], later = [];
+    const chs = chapters(), events = [], stats = new Map(), got = new Map(), prose = [], later = [], offers = [];
     const addLater = (_stats, ...a) => later.push(a);
     let order = 0, main = '';   // the main character: the first one named in a status block
     for (let ci = 0; ci < chs.length; ci++) {
@@ -50,6 +54,17 @@ window.UnwipLedger = (function () {
           let g;
           if ((g = /^(?:status|character|name)\s*[:\-–—]\s*([^:\d][^:]{0,40})$/i.exec(m)) && !/\d/.test(g[1])) { if (NAMEISH(g[1])) { flush(); who = nice(g[1]); if (!main) main = who; } continue; }
           if (/^status$/i.test(m)) continue;
+          if ((g = OFFER.exec(m))) {
+            const names = g[1].split(/\s*(?:\/|\||;|,|\bor\b)\s*/i).map(x => nice(x.replace(/[.!?]+$/, ''))).filter(x => x && x.length <= 60 && /\p{L}/u.test(x));
+            // [Nell: Choose one: A / B]: a name in front gives the choice to that character
+            const pm = /^([^:\[\]]{1,40}):\s*(.+)$/.exec(m), offNamed = pm && NAMEISH(pm[1]) && OFFER.test(pm[2]) ? nice(pm[1]) : '';
+            if (names.length >= 2 && names.length <= 8) {
+              offers.push({ ci, order, who: offNamed || who || main, names, text: m });
+              if ((g = /level\s*up\b.*?\blevel\s+(\d+)/i.exec(m))) { events.push({ ci, order, kind: 'levelup', who }); add(stats, who || main, 'Level', num(g[1]), null, ci, order, m); }
+              else if (/level\s*up/i.test(m)) events.push({ ci, order, kind: 'levelup', who });
+              continue;
+            }
+          }
           // [Paige: New Skill Acquired: Beans]: a name in front gives it to that character (the lead gets the rest)
           let named = '';
           if (!GET.test(m) && (g = /^([^:\[\]]{1,40}):\s*(.+)$/.exec(m)) && NAMEISH(g[1]) && GET.test(g[2])) named = nice(g[1]);
@@ -58,6 +73,10 @@ window.UnwipLedger = (function () {
             if (!name || name.length > 60) continue;
             const owner = named || who || main;
             const k = kind + '|' + keyOf(name) + (named || who ? '|' + keyOf(owner) : '');   // two named characters can each gain the same skill
+            // [Item Lost: Rusty Key], [Item Sold: …], [Skill Removed: …], [Quest Failed: …]: no longer held from here on
+            // (beta tester, 19 Dec: "when did they get them, do they still have them"). Getting it again later clears it.
+            if (GONE.test(rest)) { if (!got.has(k)) got.set(k, { kind, name, ch: ci, text: m, done: null, who: owner, unseen: true }); const e = got.get(k); e.gone = ci; e.goneText = m; continue; }
+            if (got.has(k) && got.get(k).gone != null && got.get(k).gone < ci) { got.get(k).gone = null; got.get(k).again = ci; }
             if (!got.has(k)) got.set(k, { kind, name, ch: ci, text: m, done: null, who: owner });   // who: for character sheets
             if (kind === 'quest' && /complet|finish|done/.test(rest + ' ' + m.toLowerCase())) got.get(k).done = ci;
             continue;
@@ -69,6 +88,17 @@ window.UnwipLedger = (function () {
           for (const d of m.matchAll(/([+\-−]\s?\d+)\s+([A-Za-z][A-Za-z '’]{1,24})|([A-Za-z][A-Za-z '’]{1,24}?)\s*([+\-−]\s?\d+)(?![\d/])|([A-Za-z][A-Za-z '’]{1,24}?)\s+(?:increased|raised|went up)\s+by\s+(\d+)/g)) {
             const label = nice(d[2] || d[3] || d[5]); if (!label) continue;
             events.push({ ci, order, kind: 'delta', who: who || main, stat: keyOf(label) });
+            // The manuscript is the truth (beta tester, 19 Dec: "I can reward any number of stats via the manuscript and
+            // they don't apply to the character sheet"). A [+150 Stamina] now moves the running number: on from the
+            // last one written for that character, or from nothing if there isn't one yet. A full line later
+            // ([Stamina: 400]) still wins. Straight after a level-up a bar's top goes up too; otherwise only what's in it.
+            const dv = num(String(d[1] || d[4] || d[6]).replace(/\s/g, '').replace('−', '-')); if (!dv || !isFinite(dv)) continue;
+            const ow = who || main, stt = stats.get((ow || '') + '|' + keyOf(label)), last = stt && stt.values[stt.values.length - 1];
+            if (!last && !KNOWN.test(keyOf(label))) continue;   // "+1 to hit" and the like: not a stat we've seen
+            const lvl = events.some(e => e.kind === 'levelup' && e.ci === ci && order - e.order <= 14);
+            const hasMax = last && last.max != null, nv = (last ? last.v : 0) + dv, nmax = hasMax ? (dv > 0 && lvl ? last.max + dv : last.max) : null;
+            add(stats, ow, label, hasMax && !(dv > 0 && lvl) ? Math.max(0, Math.min(nv, nmax)) : nv, nmax, ci, order, m);
+            { const vs = stats.get((ow || '') + '|' + keyOf(label)).values, e = vs[vs.length - 1]; if (e.order === order) { e.calc = true; e.by = dv; } }
           }
           // Label: 14  /  HP: 40/50
           for (const s of m.matchAll(/([A-Za-z][A-Za-z '’\-]{0,24}?)\s*:\s*([+\-]?\d[\d,]*(?:\.\d+)?)(?:\s*\/\s*(\d[\d,]*))?(?![\d.])/g)) {
@@ -129,7 +159,7 @@ window.UnwipLedger = (function () {
       if (USABLE.test(g.kind) && !g.uses && g.ch < chs.length - 1 && g.name.length >= 3)
         flags.push({ type: 'unused', g, msg: `“${g.name}” (${g.kind}) is ${g.kind === 'item' ? 'obtained' : 'gained'} in ${chs[g.ch].title || 'chapter ' + (g.ch + 1)} and never comes up again` });
     }
-    return { chs, stats: [...stats.values()].filter(s => s.values.length), got: [...got.values()], flags };
+    return { chs, stats: [...stats.values()].filter(s => s.values.length), got: [...got.values()], flags, offers };
   }
   function add(stats, who, label, v, max, ci, order, text) {
     const k = (who || '') + '|' + keyOf(label);

@@ -8,6 +8,7 @@
 //   who   whose stats to follow, as the ledger names them ('' = the main character); unset = matched by name
 //   slots each slot's history: from chapter `ch` (a chapter's id) the slot holds `name` (empty = nothing)
 //   sys   the Build › Stat system this character follows (its id), to compare the chapters' numbers against
+//   tree  the Build › Skill tree this character follows (its id); the tree holds no progress, the chapters do
 // Nothing here changes the chapters. Everything is in the book's own file, so it syncs and backs up with it.
 window.UnwipCharSheet = (function () {
   'use strict';
@@ -45,7 +46,7 @@ window.UnwipCharSheet = (function () {
   btn.innerHTML = svg(ICON.hand, 15) + '<span>Character sheet</span>';
   const anchor = $('#btn-sheet'); if (anchor) anchor.parentNode.insertBefore(btn, anchor);
   const phoneNow = () => document.documentElement.classList.contains('web') && window.matchMedia('(max-width: 720px)').matches;
-  const hasSheet = id => { const f = id && U.findNode(id); return !!(f && Object.keys(sheetOf(f.node).slots).length); };
+  const hasSheet = id => { const f = id && U.findNode(id); if (!f) return false; const c = sheetOf(f.node); return !!(Object.keys(c.slots).length || c.tree); };
   function refreshBtn() { btn.classList.toggle('hidden', !(S.project && isChar(S.docId) && (phoneNow() ? hasSheet(S.docId) : U.level() >= 2))); }
   U.on('doc', () => setTimeout(refreshBtn, 0)); U.on('level', refreshBtn); U.on('project', () => setTimeout(refreshBtn, 0));
   btn.onclick = () => open(S.docId);
@@ -64,7 +65,9 @@ window.UnwipCharSheet = (function () {
     }
     const img = typeof c.img === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(c.img) ? c.img : '';
     const sys = typeof c.sys === 'string' && /^[\w-]{1,64}$/.test(c.sys) ? c.sys : '';
-    return { sys, fig: ['f1', 'f2', 'own'].includes(c.fig) ? c.fig : 'f1', img, who: typeof c.who === 'string' || c.who === null ? c.who : undefined, slots };
+    const meant = {}; if (c.meant && typeof c.meant === 'object') for (const k of Object.keys(c.meant).slice(0, 400)) if (typeof k === 'string' && k.length < 80) meant[k] = 1;
+    const tree = typeof c.tree === 'string' && /^[\w-]{1,64}$/.test(c.tree) ? c.tree : '';
+    return { sys, tree, fig: ['f1', 'f2', 'own'].includes(c.fig) ? c.fig : 'f1', img, who: typeof c.who === 'string' || c.who === null ? c.who : undefined, slots, meant };
   }
   // the ledger's name for this character: the one picked, else the one whose name matches the sheet's title
   function matchWho(title, names) {
@@ -91,13 +94,15 @@ window.UnwipCharSheet = (function () {
     const pos = new Map(chs.map((c, i) => [c.id, i]));
     const at = ch => (pos.has(ch) ? pos.get(ch) : -1);   // a chapter that's gone counts as "from the start"
     const ledgerNames = L ? [...new Set([...L.stats.map(s => s.who || ''), ...L.got.map(g => g.who || '')])] : [];
-    const st = { tab: ['char', 'stats', 'inv', 'skills'].includes(tab) ? tab : 'char', sel: 'main', ci: null, editing: null };
+    const st = { tab: ['char', 'stats', 'inv', 'skills', 'tree'].includes(tab) ? tab : 'char', tsel: null, tlook: null, tview: null, sel: 'main', ci: null, editing: null };
     // the characters either side, so the sheet can step through them without closing (view only: those with a sheet)
     const others = characters().filter(c => !ro || hasSheet(c.id)), me = others.findIndex(c => c.id === node.id);
     const prevC = me > 0 ? others[me - 1] : null, nextC = me >= 0 && me < others.length - 1 ? others[me + 1] : null;
     const closeSheet = () => $$('.modal-back').forEach(mb => { if (mb.contains(body)) { const c = mb.querySelector('.m-foot .btn'); if (c) c.click(); } });
-    let systems = [];
+    let systems = [], trees = [];
     try { systems = window.UnwipBuild ? (await window.UnwipBuild.all('stats')).filter(x => x && x.data) : []; } catch (e) { console.warn(e); }
+    try { trees = window.UnwipBuild && window.UnwipTree ? (await window.UnwipBuild.all('tree')).filter(x => x && x.data) : []; } catch (e) { console.warn(e); }
+    let treeView = null;
 
     const save = () => { if (ro) return; node.csheet = JSON.parse(JSON.stringify(sh)); U.scheduleMeta(); };
     let sh = sheetOf(node);
@@ -119,9 +124,9 @@ window.UnwipCharSheet = (function () {
       return ledgerNames.length === 1 ? ledgerNames[0] : null;
     };
     function mine() {
-      const w = whoNow(); if (w === null || !L) return { stats: [], got: [] };
+      const w = whoNow(); if (w === null || !L) return { stats: [], got: [], offers: [] };
       const ws = new Set([w]); if (isLead() && sh.who === undefined) ws.add('');   // a lead with [Status: Name] blocks of their own gets both
-      return { stats: L.stats.filter(s => ws.has(s.who || '')), got: L.got.filter(g => ws.has(g.who || '')) };
+      return { stats: L.stats.filter(s => ws.has(s.who || '')), got: L.got.filter(g => ws.has(g.who || '')), offers: (L.offers || []).filter(o => ws.has(o.who || '')) };
     }
     // nobody chosen yet, more than one character, and the book has messages that name nobody
     const askLead = () => !ro && !leads().length && characters().length > 1 && hasLoose() && sh.who === undefined && matchWho(node.title, ledgerNames.filter(Boolean)) == null;
@@ -137,6 +142,10 @@ window.UnwipCharSheet = (function () {
     }
     const valueAt = (s, ci) => { let v = null; for (const x of s.values) if (x.ci <= ci) v = x; return v; };
     const slotAt = (sid, ci) => { let e = null; for (const x of (sh.slots[sid] || []).slice().sort((a, b) => at(a.ch) - at(b.ch))) if (Math.max(0, at(x.ch)) <= ci) e = x; return e && e.name ? e : null; };
+    // Gear can carry stats (beta tester, 19 Dec): write them in the item's note, "+5 Strength, +10 HP", and they're read
+    // out here. They're shown beside the chapter's numbers, never added to them: the manuscript stays the truth.
+    const gearStats = note => [...String(note || '').matchAll(/([+\-−]\s?\d[\d,]*)\s+([A-Za-z][A-Za-z '’]{1,24}?)(?=\s*(?:,|;|\.|\band\b|$))/g)].map(m => ({ label: m[2].trim(), key: keyOf(m[2]), v: +m[1].replace(/[\s,]/g, '').replace('−', '-') })).filter(x => x.v);
+    const gearAt = ci => SLOTS.map(([sid, label]) => ({ label, e: slotAt(sid, ci) })).filter(x => x.e).map(x => ({ slot: x.label, name: x.e.name, stats: gearStats(x.e.note) })).filter(x => x.stats.length);
     const chName = ci => (chs[ci] && chs[ci].title) || `Chapter ${ci + 1}`;
     // the stat system's numbers at a level: each stat and bar is its level-1 value plus its growth per level
     const sysNow = () => systems.find(x => x.id === sh.sys) || null;
@@ -174,12 +183,21 @@ window.UnwipCharSheet = (function () {
       const editing = st.editing;
       const detail = editing ? editForm(editing, ci) : `<div class="cs-detail">${selE ? `<b>${esc(selE.name)}</b><span class="cs-rar r-${selE.rar || 'common'}">${esc(RNAME[selE.rar] || 'Common')}</span><span class="cs-note">${esc(selE.note || '')}${selE.note ? ' ' : ''}Since ${esc(at(selE.ch) >= 0 ? chName(at(selE.ch)) : 'the start')}.</span>` : `<b>${esc(sel[1])}</b><span class="cs-note">Empty at this point.</span>`}
           <span class="cs-sp"></span>${selE && at(selE.ch) >= 0 ? `<button type="button" class="link-btn" data-goch="${esc(selE.ch)}">Go to that chapter</button>` : ''}<button type="button" class="btn small" data-edit="${st.sel}">${selE ? 'Change…' : 'Add an item…'}</button></div>`;
-      const items = m.got.filter(g => g.kind === 'item' && g.ch <= ci), skills = m.got.filter(g => SKILLISH.has(g.kind) && g.ch <= ci);
+      const held = g => g.ch <= ci && !g.unseen && !(g.gone != null && g.gone <= ci), wasHeld = g => g.gone != null && g.gone <= ci;
+      const items = m.got.filter(g => g.kind === 'item' && held(g)), itemsGone = m.got.filter(g => g.kind === 'item' && wasHeld(g)), skills = m.got.filter(g => SKILLISH.has(g.kind) && held(g));
+      const quests = m.got.filter(g => g.kind === 'quest' && g.ch <= ci);
+      const uses = g => g.uses ? `comes up ${g.uses === 1 ? 'once' : U.fmt(g.uses) + ' times'} in ${g.usedIn.length === 1 ? '1 chapter' : g.usedIn.length + ' chapters'}` : g.uses === 0 ? 'not mentioned since' : '';
+      const itemRow = (g, gone) => `<div class="cs-row ${gone ? 'cs-gone' : ''}"><span>${g.page ? `<button type="button" class="link-btn cs-page" data-page="${esc(g.page)}" title="Open its page">${esc(g.name)}</button>` : esc(g.name)}${!gone && uses(g) ? `<small class="cs-uses">${uses(g)}</small>` : ''}</span><small>${gone ? `${esc(chName(g.ch))} to ${esc(chName(g.gone))}` : 'since ' + esc(chName(g.ch))}</small></div>`;
+      const gear = gearAt(ci), gearSum = new Map(); for (const it of gear) for (const x of it.stats) gearSum.set(x.key, { label: x.label, v: ((gearSum.get(x.key) || {}).v || 0) + x.v });
+      const sign = v => (v > 0 ? '+' : '−') + U.fmt(Math.abs(v));
       const gearList = () => { const g = SLOTS.map(([sid, label]) => ({ label, e: slotAt(sid, ci) })).filter(x => x.e);
         return g.length ? `<div class="cs-rows cs-gear">${g.map(({ label, e }) => `<div class="cs-row"><span><small>${esc(label)}</small><b>${esc(e.name)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span><span class="cs-rar r-${e.rar || 'common'}">${esc(RNAME[e.rar] || 'Common')}</span></div>`).join('')}</div>` : '<p class="hint">Nothing equipped at this chapter.</p>'; };
       const tabBody = st.tab === 'char' && ro ? gearList() : st.tab === 'char' ? `<div class="cs-grid"><div class="cs-frame"><div class="cs-pic">${fig}</div><div class="cs-figs">${[['f1', 'Figure 1'], ['f2', 'Figure 2'], ['own', 'Yours']].map(([k, l]) => `<button type="button" class="cs-fig ${sh.fig === k ? 'on' : ''}" data-fig="${k}">${l}</button>`).join('')}${sh.fig === 'own' && sh.img ? '<button type="button" class="cs-fig" data-clearimg>Remove</button>' : ''}</div></div>${slotHtml}</div>${detail}`
-        : st.tab === 'stats' ? sysBox(ci, statTiles, lv) + (statTiles.length ? `<div class="cs-rows">${statTiles.map(x => `<div class="cs-row"><span>${esc(x.s.label)}</span><span><b>${fmtV(x.v)}</b>${x.p && x.p.v !== x.v.v ? ` <small>${x.v.v > x.p.v ? 'up' : 'down'} from ${fmtV(x.p)} since ${esc(chName(prevCi))}</small>` : ''}</span></div>`).join('')}</div>` : emptyStats(w))
-        : st.tab === 'inv' ? (items.length ? `<div class="cs-rows">${items.map(g => `<div class="cs-row"><span>${esc(g.name)}</span><small>${esc(chName(g.ch))}</small></div>`).join('')}</div>` : `<p class="hint">No items yet at this chapter. Items come from messages like <b>[Item Obtained: Rusty Key]</b> in your chapters. Gear you put in a slot shows on the Character tab.</p>`)
+        : st.tab === 'stats' ? sysBox(ci, statTiles, lv) + (statTiles.length ? `<div class="cs-rows">${statTiles.map(x => `<div class="cs-row"><span>${esc(x.s.label)}${x.v.calc ? `<small class="cs-calc" title="${esc('[' + x.v.text + ']')}">worked out from a ${sign(x.v.by)} in ${esc(chName(x.v.ci))}</small>` : ''}</span><span><b>${fmtV(x.v)}</b>${gearSum.has(x.s.key) ? ` <small class="cs-gearplus">gear ${sign(gearSum.get(x.s.key).v)}</small>` : ''}${x.p && x.p.v !== x.v.v ? ` <small>${x.v.v > x.p.v ? 'up' : 'down'} from ${fmtV(x.p)} since ${esc(chName(prevCi))}</small>` : ''}</span></div>`).join('')}</div>` : emptyStats(w))
+          + (gear.length ? `<div class="cs-gearbox"><b>Gear at this chapter gives</b>${gear.map(it => `<div class="cs-row"><span><small>${esc(it.slot)}</small>${esc(it.name)}</span><span>${it.stats.map(x => `${sign(x.v)} ${esc(x.label)}`).join(', ')}</span></div>`).join('')}<p class="hint">Shown beside the chapters’ numbers, not added to them. Write stats in an item’s note, like <b>+5 Strength, +10 HP</b>.</p></div>` : '')
+        : st.tab === 'tree' ? treeTab(ci, m, lv)
+        : st.tab === 'quests' ? (quests.length ? `<div class="cs-rows">${quests.map(g => { const state = g.gone != null && g.gone <= ci ? ['Failed or dropped', chName(g.gone)] : g.done != null && g.done <= ci ? ['Completed', chName(g.done)] : ['Under way', '']; return `<div class="cs-row ${state[0] !== 'Under way' ? 'cs-gone' : ''}"><span>${esc(g.name)}<small class="cs-uses">started in ${esc(chName(g.ch))}</small></span><small><b>${state[0]}</b>${state[1] ? ' in ' + esc(state[1]) : ''}</small></div>`; }).join('')}</div>` : `<p class="hint">No quests yet at this chapter. Quests come from messages like <b>[New Quest: Find the Key]</b>, <b>[Quest Completed: Find the Key]</b> and <b>[Quest Failed: …]</b> in your chapters.</p>`)
+        : st.tab === 'inv' ? (items.length || itemsGone.length ? `<div class="cs-rows">${items.map(g => itemRow(g)).join('')}</div>${itemsGone.length ? `<p class="cs-sub2">No longer held</p><div class="cs-rows">${itemsGone.map(g => itemRow(g, true)).join('')}</div>` : ''}<p class="hint">An item leaves the list at a message like <b>[Item Lost: Rusty Key]</b>, <b>[Item Sold: …]</b> or <b>[Item Used Up: …]</b>.</p>` : `<p class="hint">No items yet at this chapter. Items come from messages like <b>[Item Obtained: Rusty Key]</b> in your chapters. Gear you put in a slot shows on the Character tab.</p>`)
         : (skills.length ? `<div class="cs-chips">${skills.map(g => `<span class="cs-chip">${esc(g.name)} <small>${esc(g.kind)}, ${esc(chName(g.ch))}</small></span>`).join('')}</div>` : `<p class="hint">No skills yet at this chapter. Skills come from messages like <b>[New Skill Acquired: Shadow Step]</b> in your chapters.</p>`);
       body.innerHTML = `
         ${others.length > 1 ? `<div class="cs-others">${prevC ? `<button type="button" class="btn small ghost" data-other="${esc(prevC.id)}" title="${esc(prevC.title || 'Untitled')}">‹ <span>${esc(prevC.title || 'Untitled')}</span></button>` : ''}${nextC ? `<button type="button" class="btn small ghost nx" data-other="${esc(nextC.id)}" title="${esc(nextC.title || 'Untitled')}"><span>${esc(nextC.title || 'Untitled')}</span> ›</button>` : ''}</div>` : ''}
@@ -190,14 +208,65 @@ window.UnwipCharSheet = (function () {
           <div class="cs-track"><i style="width:${last > 0 ? si / last * 100 : 100}%"></i>${SP.map((c, i) => `<button type="button" class="cs-stop ${i === si ? 'on' : ''}" style="left:${last > 0 ? i / last * 100 : 50}%" data-stop="${c}" title="${esc('Ch ' + (c + 1) + ': ' + chName(c))}" aria-label="${esc('Chapter ' + (c + 1))}"><span></span></button>`).join('')}</div>
           <button type="button" class="cs-nav" data-step="1" ${si >= last ? 'disabled' : ''} aria-label="Later">›</button>
         </div>
-        <div class="cs-tabs" role="tablist">${[['char', 'Character'], ['stats', 'Stats'], ['inv', 'Inventory'], ['skills', 'Skills']].map(([k, l]) => `<button type="button" role="tab" class="${st.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+        <div class="cs-tabs" role="tablist">${[['char', 'Character'], ['stats', 'Stats'], ['inv', 'Inventory'], ['skills', 'Skills'], ...(window.UnwipTree && (trees.length || sh.tree) ? [['tree', 'Skill tree']] : []), ['quests', 'Quests']].map(([k, l]) => `<button type="button" role="tab" class="${st.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
         <div class="cs-body">${tabBody}</div>
         ${statTiles.length ? `<div class="cs-tiles">${statTiles.slice(0, 6).map(x => `<div class="cs-tile"><span>${esc(x.s.label)}</span><b>${fmtV(x.v)}</b><small>${x.p && x.v.v > x.p.v ? '+' + U.fmt(x.v.v - x.p.v) : ''}</small></div>`).join('')}</div>` : ''}
         ${ro ? `<div class="cs-foot"><span class="hint">View only on a phone. Change gear on an iPad or computer.${w !== null ? ` Stats of ${esc(w || 'status blocks with no name')}.` : ''}</span></div>`
           : `${askLead() ? `<div class="cs-lead-ask"><span>Some [messages] in this book name nobody. They belong to the book’s lead character: who is that?</span><button type="button" class="btn small primary" id="cs-lead-me">${esc(node.title || 'This character')} is the lead</button><span class="hint">Then only the lead gets them. For someone else, write the name in: [${esc((node.title || 'Name').split(' ')[0])}: New Skill Acquired: …]</span></div>` : ''}<div class="cs-foot"><label title="Stats come from the [Status] blocks in your chapters. Pick whose numbers this sheet shows.">Show stats of <select class="cs-who">${whoOptions(w)}</select></label>${ro ? '' : `<label class="check cs-lead" title="The lead character gets every [message] that names nobody. Everyone else gets only the ones with their name: [Status: Name], or [Name: New Skill Acquired: …]."><input type="checkbox" id="cs-lead" ${isLead() ? 'checked' : ''}> Lead character</label>`}<label>Stat system <select class="cs-sys"><option value="">None</option>${systems.map(x => `<option value="${esc(x.id)}" ${x.id === sh.sys ? 'selected' : ''}>${esc(x.title || 'Untitled')}</option>`).join('')}</select></label><span class="hint">Read from the [system messages] in your chapters. Nothing in the book changes.</span></div>`}`;
       wire();
+      treeMount(ci, m, lv);
     }
     // the Stats tab's check against a stat system: one line when all is well, the mismatches when not
+    // ---- the Skill tree tab (owner, 19 Dec). The tree is a Build piece that holds no progress: what this character
+    // has taken, was offered and passed over, and can take now is worked out here from the chapters, as of chapter ci.
+    // So characters sharing a tree never share progress, and editing the tree changes nobody's.
+    const treeNow = () => trees.find(x => x.id === sh.tree) || null;
+    function treeProg(d, ci, m, lv) {
+      const T = window.UnwipTree, mineSk = m.got.filter(g => SKILLISH.has(g.kind)), byName = new Map(mineSk.map(g => [T.keyOf(g.name), g]));
+      const heldG = g => g && g.ch <= ci && !g.unseen && !(g.gone != null && g.gone <= ci);
+      const offers = m.offers.filter(o => o.ci <= ci), offered = new Map();
+      for (const o of offers) for (const n of o.names) { const k = T.keyOf(n); if (!offered.has(k)) offered.set(k, []); offered.get(k).push(o); }
+      const taken = s => { const g = byName.get(T.keyOf(s.name)); return heldG(g) ? g : null; };
+      const byId = new Map(d.skills.map(s => [s.id, s]));
+      const state = id => { const s = byId.get(id); if (!s) return 'locked'; if (taken(s)) return 'taken'; if (offered.has(T.keyOf(s.name))) return 'passed'; return s.req.every(r => taken(byId.get(r))) && (!lv || lv.v >= s.lvl) ? 'open' : 'locked'; };
+      const onTree = new Set(d.skills.map(s => T.keyOf(s.name)));
+      return { state, taken, offered: s => offered.get(T.keyOf(s.name)) || [], last: offers[offers.length - 1] || null, byId,
+        count: d.skills.filter(s => taken(s)).length, extra: mineSk.filter(g => heldG(g) && !onTree.has(T.keyOf(g.name))) };
+    }
+    const sheetsOn = id => characters().filter(c => { const f = U.findNode(c.id); return f && sheetOf(f.node).tree === id; }).length;
+    const treeSelect = () => ro ? '' : `<label class="cs-treepick">Skill tree <select class="cs-tree-sel"><option value="">${sh.tree ? 'No skill tree' : 'Choose one…'}</option>${trees.map(x => `<option value="${esc(x.id)}"${x.id === sh.tree ? ' selected' : ''}>${esc(x.title || 'Untitled')}</option>`).join('')}</select></label>`;
+    function treeTab(ci, m, lv) {
+      const T = window.UnwipTree, item = treeNow();
+      if (!sh.tree) return ro ? '<p class="hint">No skill tree is connected to this character.</p>'
+        : trees.length ? `<p class="hint">Connect a skill tree and the chapters fill it in for ${esc(node.title || 'this character')}. Every character keeps their own levels and choices, even on a shared tree.</p>${treeSelect()}`
+        : '<p class="hint">No skill trees yet. Make one in Open World › New skill tree, then connect it here.</p>';
+      if (!item) return `<p class="hint">The skill tree this sheet followed isn’t in Build any more.</p>${treeSelect()}`;
+      const d = T.norm(item.data), P = treeProg(d, ci, m, lv), look = st.tlook || d.look, n = sheetsOn(item.id);
+      if (!st.tsel || !P.byId.has(st.tsel)) st.tsel = (d.skills.find(s => P.state(s.id) === 'taken') || d.skills[0] || {}).id || null;
+      const cur = st.tsel && P.byId.get(st.tsel), cs = cur && P.state(cur.id), g = cur && P.taken(cur), off = cur ? P.offered(cur) : [];
+      const TAG = { taken: 'Taken', open: 'Can be taken now', passed: 'Offered, passed over', locked: 'Locked' };
+      const lvAt = c => { const level = m.stats.find(x => x.key === 'level'), v = level && valueAt(level, c); return v ? ` at level ${U.fmt(v.v)}` : ''; };
+      const info = !cur ? '' : `<div class="cs-treeinfo"><div class="cs-treename"><b>${esc(cur.name || 'Unnamed')}</b><span class="cs-tag t-${cs}">${TAG[cs]}</span></div>${cur.what ? `<p>${esc(cur.what)}</p>` : ''}
+        <p class="hint">${cur.req.length ? 'Needs ' + esc(cur.req.map(r => P.byId.get(r).name || 'Unnamed').join(' and ')) + ', and level ' + cur.lvl + '.' : 'A starting skill. Needs level ' + cur.lvl + '.'}</p>
+        <p class="cs-treewhen">${g ? `Taken in ${esc(chName(g.ch))}${lvAt(g.ch)}.` : off.length ? `Offered in ${esc([...new Set(off.map(o => chName(o.ci)))].join(', '))} and not taken.` : cs === 'open' ? 'Not yet offered in the chapters.' : `Not reached by ${esc(chName(ci))}.`}</p></div>`;
+      const last = P.last, lastBox = !last ? '' : `<div class="cs-treeinfo cs-offer"><span class="cs-sub2">${esc(chName(last.ci))}: what was offered</span><div class="cs-chips">${last.names.map(nm => { const s = d.skills.find(x => T.keyOf(x.name) === T.keyOf(nm)), tk = s && P.taken(s); return `<span class="cs-chip ${tk ? 'took' : 'pass'}">${esc(nm)}${tk ? ' ✓' : ''}</span>`; }).join('')}</div><code>[${esc(last.text)}]</code></div>`;
+      return `<div class="cs-treebar"><b>${esc(item.title || 'Skill tree')}</b><span class="hint">${P.count} of ${d.skills.length} skills taken${n > 1 ? ` · on ${n} sheets, each with their own levels and choices` : ''}</span><span class="cs-sp"></span>
+          <span class="chip-row">${T.LOOKS.map(([k, nm]) => `<button type="button" class="chip ${look === k ? 'on' : ''}" data-tlook="${k}">${nm}</button>`).join('')}</span>${treeSelect()}</div>
+        <div id="cs-tree"></div>
+        <div class="cs-treekey"><span><i class="k-taken"></i>Taken</span><span><i class="k-open"></i>Can be taken now</span><span><i class="k-passed"></i>Offered, passed over</span><span><i class="k-locked"></i>Locked</span></div>
+        <div class="cs-treecols">${info}${lastBox}</div>
+        ${P.extra.length ? `<p class="cs-sub2">Taken in the chapters, not on this tree</p><div class="cs-chips">${P.extra.map(x => `<span class="cs-chip">${esc(x.name)} <small>${esc(chName(x.ch))}</small></span>`).join('')}</div>` : ''}
+        ${d.skills.length ? '' : '<p class="hint">This tree has no skills yet. Add them in Open World: open the tree there.</p>'}
+        <p class="hint">A skill counts as taken from a message like <b>[Skill Gained: ${esc((d.skills[0] && d.skills[0].name) || 'Riposte')}]</b>. For what was on offer, write <b>[Level Up! Choose one: A / B / C]</b>.${ro ? ' Trees are made and changed on an iPad or computer.' : ''}</p>`;
+    }
+    function treeMount(ci, m, lv) {
+      if (treeView) { try { treeView.destroy(); } catch {} treeView = null; }
+      const sel = $('.cs-tree-sel', body); if (sel) sel.onchange = () => { sh.tree = sel.value; st.tsel = null; st.tview = null; st.tlook = null; save(); render(); };
+      const host = $('#cs-tree', body), item = treeNow(); if (!host || !item) return;
+      const T = window.UnwipTree, d = T.norm(item.data), P = treeProg(d, ci, m, lv);
+      treeView = T.mount(host, d, { look: st.tlook || d.look, state: P.state, sel: st.tsel, who: node.title, view: st.tview, onView: v => { st.tview = v; }, onPick: id => { st.tsel = id; render(); } });
+      $$('[data-tlook]', body).forEach(b => b.onclick = () => { st.tlook = b.dataset.tlook; st.tview = null; render(); });
+    }
     function sysBox(ci, statTiles, lv) {
       if (!sh.sys) return systems.length && !ro ? '<p class="hint cs-sys-tip">Pick a Stat system at the bottom to check these numbers against how the character should grow.</p>' : '';
       const sys = sysNow();
@@ -205,10 +274,15 @@ window.UnwipCharSheet = (function () {
       if (!lv) return `<p class="hint cs-sys-tip">To check against <b>${esc(sys.title || 'the stat system')}</b>, a chapter needs a level line like <b>[Level: 5]</b>.</p>`;
       const c = compare(ci, statTiles, lv);
       const rows = c.rows.filter(r => r.ok !== null);
-      const head = c.off.length ? `<b>${c.off.length === 1 ? '1 number doesn’t' : c.off.length + ' numbers don’t'} match</b> ${esc(sys.title || 'the stat system')} at level ${U.fmt(c.L)}.`
-        : rows.length ? `Everything matches ${esc(sys.title || 'the stat system')} at level ${U.fmt(c.L)}.` : `None of ${esc(sys.title || 'the stat system')}’s stats are in the chapters yet.`;
+      // The stat system only suggests (beta tester, 19 Dec: "I often fudge numbers to make the story work… I'd rather
+      // the ledger just track what's happening, and give suggestions, but not lock me into anything"). A number that
+      // differs is noted once; "Meant it" settles it for that stat at that level and it isn't raised again.
+      const mk = r => r.key + '@' + c.L, open2 = c.off.filter(r => !sh.meant[mk(r)]), meantN = c.off.length - open2.length;
+      c.off = open2;
+      const head = c.off.length ? `<b>${c.off.length === 1 ? '1 number is' : c.off.length + ' numbers are'} different from the usual</b> for ${esc(sys.title || 'the stat system')} at level ${U.fmt(c.L)}. The chapters’ numbers are the ones kept.`
+        : rows.length ? `In step with ${esc(sys.title || 'the stat system')} at level ${U.fmt(c.L)}${meantN ? ` (${meantN} you meant)` : ''}.` : `None of ${esc(sys.title || 'the stat system')}’s stats are in the chapters yet.`;
       const stale = c.rows.filter(r => r.stale).map(r => r.label);
-      return `<div class="cs-sys ${c.off.length ? 'off' : 'ok'}"><p>${head}${stale.length ? ` <span class="hint">Not checked (last given before this level): ${esc(stale.join(', '))}.</span>` : ''}</p>${c.off.map(r => `<div class="cs-sys-row"><span>${esc(r.label)}</span><span>Chapters say <b>${U.fmt(r.got)}</b>, the system says <b>${U.fmt(r.want)}</b></span></div>`).join('')}</div>`;
+      return `<div class="cs-sys ${c.off.length ? 'off' : 'ok'}"><p>${head}${stale.length ? ` <span class="hint">Not checked (last given before this level): ${esc(stale.join(', '))}.</span>` : ''}</p>${c.off.map(r => `<div class="cs-sys-row"><span>${esc(r.label)}</span><span>Chapters say <b>${U.fmt(r.got)}</b>, usually <b>${U.fmt(r.want)}</b></span>${ro ? '' : `<button type="button" class="btn small ghost" data-meant="${esc(mk(r))}">Meant it</button>`}</div>`).join('')}</div>`;
     }
     function whoOptions(w) {
       const opts = ledgerNames.length ? ledgerNames : [];
@@ -233,7 +307,7 @@ window.UnwipCharSheet = (function () {
           <label>Rarity<select class="cs-in-rar">${RAR.map(([k, l]) => `<option value="${k}" ${(e ? e.rar || 'common' : 'common') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label>From<select class="cs-in-ch">${chs.map((c, i) => `<option value="${esc(c.id)}" ${i === ci ? 'selected' : ''}>Ch ${i + 1}: ${esc(c.title || 'Untitled')}</option>`).join('')}</select></label>
         </div>
-        <label class="cs-edit-note">Note (optional)<input class="cs-in-note" value="${esc(e ? e.note || '' : '')}" placeholder="Where it came from, what it does…"></label>
+        <label class="cs-edit-note">Note (optional)<input class="cs-in-note" value="${esc(e ? e.note || '' : '')}" placeholder="What it does. Stats like +5 Strength, +10 HP show on the Stats tab"></label>
         ${hist.length ? `<div class="cs-hist"><span class="hint">This slot over the book:</span>${hist.map((h, i) => `<span class="cs-h">${esc(at(h.ch) >= 0 ? 'Ch ' + (at(h.ch) + 1) : 'Start')}: ${esc(h.name || '(nothing)')}<button type="button" class="cs-hx" data-delh="${i}" aria-label="Remove this change">×</button></span>`).join('')}</div>` : ''}
         <div class="cs-edit-b"><button type="button" class="btn small ghost" data-cancel>Cancel</button><button type="button" class="btn small primary" data-saveslot>Save</button></div></div>`;
     }
@@ -243,6 +317,8 @@ window.UnwipCharSheet = (function () {
       const nowB = $('[data-now]', body); if (nowB) nowB.onclick = () => { const SP = stops(); st.ci = SP[SP.length - 1]; st.editing = null; render(); };
       $$('[data-step]', body).forEach(b => b.onclick = () => { const SP = stops(), i = SP.indexOf(st.ci) + +b.dataset.step; if (i >= 0 && i < SP.length) { st.ci = SP[i]; st.editing = null; render(); } });
       $$('[data-tab]', body).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; st.editing = null; render(); });
+      $$('[data-meant]', body).forEach(b => b.onclick = () => { sh.meant[b.dataset.meant] = 1; save(); render(); });
+      $$('[data-page]', body).forEach(b => b.onclick = () => { const id = b.dataset.page; closeSheet(); U.setView && U.setView('write'); U.openDoc(id); });
       $$('[data-fig]', body).forEach(b => b.onclick = () => { sh.fig = b.dataset.fig; save(); render(); });
       const clr = $('[data-clearimg]', body); if (clr) clr.onclick = () => { sh.img = ''; save(); render(); };
       const file = $('.cs-file', body); if (file) file.onchange = async () => { const fl = file.files && file.files[0]; if (!fl) return; try { sh.img = await shrink(fl); sh.fig = 'own'; save(); render(); } catch (e) { console.error(e); U.toast('That picture couldn’t be read. Try a JPEG or PNG.'); } };

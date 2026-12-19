@@ -4513,3 +4513,86 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .bp-gearrow { margin: 0 0 10px; }
 
 .mp-var { display: inline-flex; align-items: center; gap: 6px; } .mp-var .sym-ui { flex: none; }
+
+/* Timeline › Threads: one line per character, events as small pills on the lines */
+.tl-threads { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.tl-threads path { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.tl-thread-names span { position: absolute; left: 12px; right: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-ev.thread { height: 30px; padding: 5px 10px; border: 2px solid var(--ev); border-radius: 15px; background: var(--paper); }
+.tl-ev.thread span { display: none; }
+.tl-ev.thread.tight { padding: 5px 0 5px 8px; }
+.tl-ev.thread.far b { visibility: hidden; } .tl-ev.thread.far:hover b { visibility: visible; }
+
+/* Character sheet: numbers worked out from [+N] messages, gear that gives stats, items no longer held, quests */
+.cs-calc, .cs-uses { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.cs-gearplus { color: var(--accent); font-weight: 600; }
+.cs-gearbox { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); } .cs-gearbox > b { display: block; margin-bottom: 6px; font-size: 13.5px; } .cs-gearbox .hint { margin: 8px 0 0; }
+.cs-sub2 { margin: 14px 0 6px; font: 700 12px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.cs-row.cs-gone { opacity: .62; }
+.cs-sys-row { align-items: center; } .cs-sys-row .btn { margin-left: 10px; flex: none; }
+
+/* ---- Skill trees (owner, 19 Dec): Build › Skill tree and the character sheet's Skill tree tab (buildtree.js).
+   The picture takes the theme's own colours; a branch colour is lightened on a dark theme. */
+.sk-wrap { --sk-mix: 0%; min-width: 0; }
+:root[data-theme="dark"] .sk-wrap { --sk-mix: 42%; }
+.sk-view { position: relative; aspect-ratio: var(--sk-a, 1.69); max-height: min(68vh, 660px); width: 100%; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; touch-action: none; }
+.sk-svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; font-family: var(--ui); touch-action: none; }
+.sk-svg.moving { cursor: grabbing; }
+.sk-svg.far .sk-l { display: none; }
+.sk-n { cursor: pointer; outline: none; }
+.sk-n:focus-visible > circle:last-of-type { stroke: #c9541f !important; stroke-width: 4px !important; }
+.sk-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.sk-zoom button { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--paper) 92%, transparent); color: var(--text); font: 20px/1 var(--ui); cursor: pointer; }
+.sk-zoom button:hover { border-color: var(--accent); }
+.sk-map { position: absolute; left: 10px; bottom: 10px; width: 104px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--paper) 92%, transparent); overflow: hidden; pointer-events: none; }
+.sk-map svg { display: block; width: 100%; }
+.sk-jumps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sk-jumps:empty { display: none; }
+.sk-br { --bc: var(--accent); border-left: 4px solid var(--bc); padding-left: 10px; margin: 0 0 16px; }
+.sk-brh { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sk-brh input { font-weight: 600; }
+.sk-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--bc); }
+.sk-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; background: var(--paper); }
+.sk-row.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.sk-ic { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.sk-ic span { color: var(--muted); font-size: 16px; }
+.sk-lv { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.bm-card .sk-lv input { width: 68px; }
+.sk-what, .sk-needs { grid-column: 2 / -1; }
+.sk-needs { font-size: 13.5px; }
+.sk-needs summary { cursor: pointer; color: var(--muted); padding: 3px 0; }
+.sk-needlist { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 6px 0 2px; }
+.sk-needlist small { color: var(--muted); }
+.sk-move { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.bm-card .sk-move select { width: auto; }
+#sk-prev { margin-top: 10px; }
+.cs-treebar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+.cs-treepick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.cs-treepick select { font: 13px var(--ui); padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); max-width: 220px; }
+.cs-treekey { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.cs-treekey span { display: inline-flex; align-items: center; gap: 7px; }
+.cs-treekey i { width: 13px; height: 13px; border-radius: 50%; box-sizing: border-box; }
+.cs-treekey .k-taken { background: var(--accent); }
+.cs-treekey .k-open { border: 3px solid var(--accent); }
+.cs-treekey .k-passed { border: 2px dashed #b07a14; }
+.cs-treekey .k-locked { border: 2px solid var(--line); background: var(--panel-2); }
+.cs-treecols { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.cs-treeinfo { flex: 1 1 300px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.cs-treeinfo p { margin: 6px 0 0; }
+.cs-treename { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.cs-treename b { font-size: 17px; }
+.cs-tag { padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--panel-2); color: var(--text); }
+.cs-tag.t-taken { background: var(--accent-soft); color: var(--accent); }
+.cs-tag.t-passed { background: color-mix(in srgb, #b07a14 16%, var(--paper)); }
+.cs-treewhen { color: var(--accent); font-weight: 600; font-size: 13.5px; }
+.cs-offer .cs-sub2 { margin-top: 0; display: block; }
+.cs-offer code { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--panel); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cs-chip.took { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.cs-chip.pass { background: transparent; border: 1.5px dashed #b07a14; }
+@media (max-width: 720px) {
+  .sk-view { aspect-ratio: 358 / 400; max-height: none; }
+  .sk-zoom button { width: 44px; height: 44px; }
+  .sk-jumps .chip { min-height: 44px; padding: 0 14px; }
+  .sk-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .sk-row .sk-lv { grid-column: 2 / 3; }
+}

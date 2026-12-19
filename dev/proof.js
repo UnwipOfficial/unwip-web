@@ -276,7 +276,7 @@ window.UnwipProof = (function () {
   const recorded = () => Date.now() - V.started - V.pausedFor - (V.paused ? Date.now() - V.pausedAt : 0);
   // ---- screen video options (owner, 18 Dec): a countdown before it starts (and, if ticked, before it resumes), and
   // Unwip's own notices kept out of the picture while it records. Remembered on this device.
-  const VOPTS = () => { let o = {}; try { o = JSON.parse(localStorage.getItem('unwip-video-opts') || '{}') || {}; } catch {} return { cd: [0, 3, 5, 10].includes(+o.cd) ? +o.cd : 0, cdResume: !!o.cdResume, quiet: o.quiet !== false }; };
+  const VOPTS = () => { let o = {}; try { o = JSON.parse(localStorage.getItem('unwip-video-opts') || '{}') || {}; } catch {} return { cd: [0, 3, 5, 10].includes(+o.cd) ? +o.cd : 0, cdResume: !!o.cdResume, quiet: o.quiet !== false, sound: o.sound == null ? !isIOS() : !!o.sound }; };
   const setVOpts = o => { try { localStorage.setItem('unwip-video-opts', JSON.stringify(Object.assign(VOPTS(), o))); } catch {} };
   let counting = null;   // the countdown on screen, if any: { cancel() }
   // a big 3, 2, 1 in the middle of the window. It's gone (and the window drawn again) before anything is recorded.
@@ -421,6 +421,7 @@ window.UnwipProof = (function () {
           <div class="pf-q"><span class="pf-qh">Smoothness</span>${[30, 60].map(f => `<label><input type="radio" name="pf-fps" value="${f}"${q.fps === f ? ' checked' : ''}> <b>${f} fps</b> · ${f === 30 ? 'smooth, smaller files' : 'smoothest, like a game recording, bigger files'}</label>`).join('')}</div>
           <div class="pf-q pf-opts"><span class="pf-qh">Countdown</span><div class="pf-cdrow"><select id="pf-cd" aria-label="Countdown before recording">${[[0, 'No countdown'], [3, '3 seconds'], [5, '5 seconds'], [10, '10 seconds']].map(([v, n]) => `<option value="${v}"${VOPTS().cd === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
             <label class="check"><input type="checkbox" id="pf-cd-resume"${VOPTS().cdResume ? ' checked' : ''}${VOPTS().cd ? '' : ' disabled'}> Count down after a pause too</label></div>
+            <label class="check"><input type="checkbox" id="pf-sound"${VOPTS().sound ? ' checked' : ''}> Key sounds in the video <span class="pf-small">(Unwip’s typing sounds, no microphone)</span></label>
             <label class="check"><input type="checkbox" id="pf-quiet"${VOPTS().quiet ? ' checked' : ''}> Keep Unwip’s notices out of the video <span class="pf-small">(warnings still show)</span></label></div>
           ${isIOS() ? '' : `<p class="pf-small">Shortcut: <b>${REC_KEY()}</b> starts a screen video with these settings, then pauses and resumes it. To stop, click the timer.</p>`}
           <p class="pf-small">${isIOS() ? `iPhone and iPad record the whole screen at its own size; ${q.size} sets how sharp it is kept.` : `A window smaller than ${q.size} is recorded at its own size.`}</p>
@@ -439,6 +440,7 @@ window.UnwipProof = (function () {
       const cd = $('#pf-cd', body); if (cd) cd.onchange = () => { setVOpts({ cd: +cd.value }); const r = $('#pf-cd-resume', body); if (r) r.disabled = !+cd.value; };
       const cdr = $('#pf-cd-resume', body); if (cdr) cdr.onchange = () => setVOpts({ cdResume: cdr.checked });
       const qt = $('#pf-quiet', body); if (qt) qt.onchange = () => setVOpts({ quiet: qt.checked });
+      const snd = $('#pf-sound', body); if (snd) snd.onchange = () => { setVOpts({ sound: snd.checked }); if (snd.checked && window.UnwipLook && window.UnwipLook.soundOn && !window.UnwipLook.soundOn()) U.toast('Key sounds are off at the moment. Turn them on in Settings › Typing feel to hear them in the video.', '', 8000); };
       const vb = $('#pf-video', body); if (vb) vb.onclick = () => { closeDlg(); startVideo(QUALITY[qi], info); };
       const rm = $('#pf-remind', body); if (rm) rm.onchange = () => setRemind(rm.checked);
       saveBox(body, (d, i2) => { if (i2) { info = i2; draw(); } });
@@ -794,19 +796,21 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
     if (ios && track && track.applyConstraints) { try { await track.applyConstraints({ frameRate: { max: q.fps } }); } catch {} }
     const got = (track && track.getSettings && track.getSettings()) || {};
     const bps = fitBps(q, got.width || 1920, got.height || 1080, got.frameRate || (ios ? 30 : q.fps));
-    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bps });
-    let queue = Promise.resolve();
-    rec.ondataavailable = e => {
-      if (!e.data || !e.data.size) return;
-      const blob = e.data;
-      queue = queue.then(async () => {
-        if (V.parts) { V.parts.push(blob); V.bytes += blob.size; return; }
-        if (V.writer) { await V.writer.write(blob); V.bytes += blob.size; return; }
-        const r = await api.videoChunk(await blob.arrayBuffer());
-        if (r && r.ok) { V.bytes = r.bytes; if (r.free != null && r.free < 1.5e9 && V.rec) { U.toast('Your disk is nearly full, so the screen video was stopped and saved.', 'warn', 12000); stopVideo(); } }
-      }).catch(err => console.error('video chunk', err));
-    };
-    rec.onstop = () => { queue.then(finishVideo); };
+    // Key sounds (owner, 19 Dec): Unwip's own typing sounds go into the video as a sound track, straight from where
+    // they're made. If this device can't record sound into that kind of file, the video is made without it.
+    let recType = type, soundIn = false;
+    // (only when key sounds are switched on: a silent sound track would just make the file bigger)
+    if (VOPTS().sound && window.UnwipLook && window.UnwipLook.soundTrack && window.UnwipLook.soundOn()) {
+      const at = window.UnwipLook.soundTrack();
+      const withSound = at && (/mp4/.test(type) ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1,opus'] : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus']).find(t => MediaRecorder.isTypeSupported(t));
+      if (at && withSound) { try { stream.addTrack(at); recType = withSound; soundIn = true; } catch (e) { console.error('video sound', e); } }
+    }
+    V.sound = soundIn;
+    let rec;
+    try { rec = new MediaRecorder(stream, { mimeType: recType, videoBitsPerSecond: bps, ...(soundIn ? { audioBitsPerSecond: 128000 } : {}) }); }
+    catch (e) { if (!soundIn) throw e; console.error('video sound', e); stream.getAudioTracks().forEach(t => stream.removeTrack(t)); V.sound = false; rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bps }); }
+    V.queue = Promise.resolve(); V.bps = bps; V.name = name; V.ext = ext; V.kept = []; V.soundBad = 0; V.dropping = false;
+    wire(rec);
     // the countdown, if one is set: nothing is recorded until it's gone from the window
     const o = VOPTS();
     if (o.cd) {
@@ -817,11 +821,61 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
     V.started = Date.now();
     rec.start(4000);
     V.rec = rec;
-    V.timer = setInterval(renderStatus, 1000);
+    V.timer = setInterval(() => { renderStatus(); soundWatch(); }, 1000);
     renderStatus(); quietSync();
     // the "it's recording" notice would be the first thing in the video (owner, 18 Dec): with notices kept out, the
     // timer turning red says it instead
     if (!o.quiet) U.toast(`Screen video recording. Click the timer (<b>${clock(0)}</b>) at any time to pause or stop. It keeps going in other books, Build and Play.`, '', 6000);
+  }
+  // what a recorder does with its data: each piece goes to the file (PC, Mac), the chosen file (browser) or memory
+  function wire(rec) {
+    rec.ondataavailable = e => {
+      if (!e.data || !e.data.size) return;
+      const blob = e.data;
+      V.queue = V.queue.then(async () => {
+        if (V.parts) { V.parts.push(blob); V.bytes += blob.size; return; }
+        if (V.writer) { await V.writer.write(blob); V.bytes += blob.size; return; }
+        const r = await api.videoChunk(await blob.arrayBuffer());
+        if (r && r.ok) { V.bytes = r.bytes; if (r.free != null && r.free < 1.5e9 && V.rec) { U.toast('Your disk is nearly full, so the screen video was stopped and saved.', 'warn', 12000); stopVideo(); } }
+      }).catch(err => console.error('video chunk', err));
+    };
+    rec.onstop = () => { V.queue.then(finishVideo); };
+    return rec;
+  }
+  // The failsafe for key sounds (owner, 19 Dec: "a failsafe … to simply remove sound in a worst case scenario"). A
+  // recorder holds the picture back while its sound doesn't arrive, and throws that picture away if it never does. So
+  // once a second the sound is checked (look.js soundAlive); after 3 seconds without it, what's recorded so far is
+  // finished and saved as it is, and the video carries on at once as a second part with no sound track. The screen
+  // capture itself is never stopped. At most those few seconds of picture are lost.
+  function soundWatch() {
+    if (!V.rec || !V.sound || V.paused || V.dropping || V.rec.state !== 'recording') return;
+    if (window.UnwipLook.soundAlive()) { V.soundBad = 0; return; }
+    if (++V.soundBad >= 3) dropSound();
+  }
+  async function dropSound() {
+    if (!V.rec || !V.sound || V.dropping) return;
+    V.dropping = true; V.sound = false;
+    const old = V.rec, stream = V.stream;
+    try {
+      await new Promise(res => { old.onstop = () => V.queue.then(res, res); try { old.stop(); } catch { res(); } setTimeout(res, 5000); });
+      const vt = stream.getVideoTracks()[0];
+      if (!vt || vt.readyState === 'ended' || V.rec !== old) { V.dropping = false; if (V.rec === old) finishVideo(); return; }   // stopped meanwhile
+      // part one is closed as a whole video; part two gets a place of its own
+      if (V.parts) { if (V.parts.length) V.kept.push(new Blob(V.parts, { type: V.type.split(';')[0] })); V.parts = []; }
+      else if (V.writer) { try { await V.writer.close(); } catch (e) { console.error('video part', e); } V.writer = null; V.parts = []; }
+      else { try { await api.videoEnd(); } catch (e) { console.error('video part', e); } const r = await api.videoBegin(V.name + ' part 2', V.ext, recDir()); V.path = r.path; }
+      stream.getAudioTracks().forEach(t => { try { stream.removeTrack(t); t.stop(); } catch {} });
+      const rec = wire(new MediaRecorder(stream, { mimeType: V.type, videoBitsPerSecond: V.bps }));
+      rec.start(4000); if (V.paused) { try { rec.pause(); } catch {} }
+      V.rec = rec; V.bytes = 0;
+      U.toast('The key sounds stopped reaching the screen video, so it carries on without sound. What was recorded up to here is saved as its own video, and the rest follows as part 2.', 'warn', 14000);
+    } catch (e) {
+      console.error('video sound failsafe', e);
+      U.toast('The key sounds stopped reaching the screen video, and it couldn’t carry on without them. What was recorded is saved.', 'warn', 14000);
+      try { if (V.stream) V.stream.getTracks().forEach(t => t.stop()); } catch {}
+      if (V.rec && V.rec.state !== 'inactive') { try { V.rec.stop(); } catch {} } else finishVideo();
+    }
+    V.dropping = false;
   }
   // web: a screen video lives in memory until it's stopped, so closing the tab first would lose it: the browser asks
   window.addEventListener('beforeunload', e => { if (V.rec && V.parts) { e.preventDefault(); e.returnValue = ''; } });
@@ -837,19 +891,25 @@ pfPlayer(document.getElementById('player'), SESSIONS, { pfPrep: pfPrep, pfApply:
         // has to start from a tap, so it's a button here.
         const kind = V.type.split(';')[0], ext = /mp4/.test(V.type) ? 'mp4' : 'webm';
         const blob = new Blob(V.parts, { type: kind }); V.parts = null;
-        const file = new File([blob], `${V.book} screen video.${ext}`, { type: kind });
-        if (navigator.canShare({ files: [file] })) {
+        const kept = V.kept || []; V.kept = [];
+        const file = new File([blob], `${V.book} screen video${kept.length ? ' part ' + (kept.length + 1) : ''}.${ext}`, { type: kind });
+        const files = [...kept.map((b, i) => new File([b], `${V.book} screen video part ${i + 1}.${ext}`, { type: kind })), file];
+        if (navigator.canShare({ files })) {
           const body = document.createElement('div'); body.className = 'pf-dialog';
           body.innerHTML = `<p>Your screen video is ready (${size(blob.size)}, ${clock(was.secs * 1000)}). Save it now: it isn’t kept after you close this.</p>
             <div class="sy-moves"><button class="btn primary" type="button" id="pf-share">Save the video…</button><button class="btn" type="button" id="pf-dl">Download instead</button></div>`;
-          body.querySelector('#pf-share').onclick = () => navigator.share({ files: [file] }).catch(e => { if (e && e.name !== 'AbortError') U.toast('Couldn’t open the share sheet: ' + esc(e.message || e), 'warn'); });
-          body.querySelector('#pf-dl').onclick = async () => { await api.exportBinary(new Uint8Array(await blob.arrayBuffer()), `${V.book} screen video`, ext); };
+          body.querySelector('#pf-share').onclick = () => navigator.share({ files }).catch(e => { if (e && e.name !== 'AbortError') U.toast('Couldn’t open the share sheet: ' + esc(e.message || e), 'warn'); });
+          body.querySelector('#pf-dl').onclick = async () => { for (const f of files) await api.exportBinary(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.\w+$/, ''), ext); };
           await U.modal({ title: 'Your screen video', body, buttons: [{ label: 'Done', value: true, kind: 'ghost' }] });
           renderStatus(); return;
         }
-        V.parts = [blob];
+        V.parts = [blob]; V.kept = kept;
       }
-      if (V.parts) { const blob = new Blob(V.parts, { type: V.type.split(';')[0] }); V.parts = null; await api.exportBinary(await seekable(new Uint8Array(await blob.arrayBuffer()), V.type), `${V.book} screen video`, /mp4/.test(V.type) ? 'mp4' : 'webm', 'Video'); }
+      if (V.parts) {
+        // (parts saved before the key-sound failsafe stepped in come first)
+        const kept = V.kept || []; V.kept = [];
+        for (let i = 0; i < kept.length; i++) await api.exportBinary(await seekable(new Uint8Array(await kept[i].arrayBuffer()), V.type), `${V.book} screen video part ${i + 1}`, /mp4/.test(V.type) ? 'mp4' : 'webm', 'Video');
+        const blob = new Blob(V.parts, { type: V.type.split(';')[0] }); V.parts = null; await api.exportBinary(await seekable(new Uint8Array(await blob.arrayBuffer()), V.type), `${V.book} screen video${kept.length ? ' part ' + (kept.length + 1) : ''}`, /mp4/.test(V.type) ? 'mp4' : 'webm', 'Video'); }
       else if (V.writer) { await V.writer.close(); V.writer = null; U.toast(`Screen video saved: ${esc(was.path)} (${size(was.bytes)}).`, '', 8000); }
       else { if (was.bytes > 50e6) U.toast(`Finishing the video so you can skip through it (${size(was.bytes)})…`, '', 8000); const r = await api.videoEnd(); if (r) U.toastAction(`Screen video saved (${size(r.bytes)}, ${clock(was.secs * 1000)}).`, api.platform === 'darwin' ? 'Show in Finder' : 'Show in folder', () => api.videoReveal(r.path), 15000); }
     } catch (e) { U.toast('The video couldn’t be finished: ' + esc(e.message || e), 'warn', 9000); }

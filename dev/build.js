@@ -14,10 +14,11 @@ window.UnwipBuild = (function () {
     sigil: { sym: 'pentagram', icon: '✴️', name: 'Sigil', plural: 'Sigils', blurb: 'Draw in one slice and it repeats around the circle. Add a ring of runes.' },
     arms: { sym: 'checkshield', icon: '🛡️', name: 'Coat of arms', plural: 'Coats of arms', blurb: 'Shield, colours, symbols and a motto, with the herald’s description written for you.' },
     stats: { sym: 'histogram', icon: '📊', name: 'Stat system', plural: 'Stat systems', blurb: 'LitRPG stats and how they grow each level, an XP curve, and a status screen at any level.' },
+    tree: { sym: 'oak', icon: '🌳', name: 'Skill tree', plural: 'Skill trees', blurb: 'Skills in branches and what each one needs. Connect it to character sheets and the chapters fill it in.' },
     insignia: { sym: 'cybereye', icon: '⬢', name: 'Insignia', plural: 'Insignia', blurb: 'Emblems for corporations, gangs and units: a hard frame, a line symbol, flat colours and a name.' },
     person: { sym: 'figure', icon: '👤', name: 'Character', plural: 'Characters of the world', blurb: 'Someone who belongs to your world before any book. Add them to a book whenever you like.' }
   };
-  const ORDER = ['map', 'magic', 'runes', 'sigil', 'arms', 'insignia', 'stats', 'person'];
+  const ORDER = ['map', 'magic', 'runes', 'sigil', 'arms', 'insignia', 'stats', 'tree', 'person'];
   // Icons (owner, 19 Dec): the same symbols as in sigils and coats of arms, used for Unwip's own cards and tabs so the
   // app has one family of pictures. If the symbols aren't loaded, the old emoji shows.
   const SY = () => window.UnwipSymbols;
@@ -25,7 +26,7 @@ window.UnwipBuild = (function () {
   const kindIc = k => symIc(KINDS[k].sym, KINDS[k].icon);
   (function tabIcons() { if (!SY()) return; for (const [t, sym] of [['write', 'quillink'], ['play', 'gamepad'], ['build', 'hammer'], ['world', 'globe']]) { const b = document.querySelector(`#lib-tabs [data-tab="${t}"]`); if (b && !b.querySelector('svg') && SY().ui(sym)) b.innerHTML = SY().ui(sym, 17) + `<span>${esc(b.textContent)}</span>`; } })();
   // new magic systems, rune alphabets, sigils and insignia are offered at the Lore level; ones you already made always show
-  const LORE_KINDS = new Set(['magic', 'runes', 'sigil', 'insignia', 'person']);
+  const LORE_KINDS = new Set(['magic', 'runes', 'sigil', 'insignia', 'tree', 'person']);   // (skill trees: Lore, like character sheets; owner, 19 Dec)
   // phones stop at Detail: Open World pieces (Lore) made on an iPad or computer are listed in Build there and open
   // as a picture, view only; new ones are made on a bigger screen. Only the web version counts as a phone, so a narrow
   // window on a PC or Mac (the Build window can be 480 px) still edits as normal.
@@ -202,6 +203,7 @@ window.UnwipBuild = (function () {
     if (it.kind === 'arms') return [d.charge, ...(d.extras || []).map(e => e.k)];
     if (it.kind === 'sigil') return (d.syms || []).map(y => y.k);
     if (it.kind === 'magic') return (d.elements || []).map(e => e.sym).filter(Boolean);
+    if (it.kind === 'tree') return (d.skills || []).map(e => e && e.sym).filter(Boolean);
     if (it.kind === 'insignia') return [d.symbol, ...(d.more || []).map(m => m.k)].filter(k => !((editors.insignia || {}).SYMBOLS || []).includes(k));   // its own line symbols need no credit
     return []; };
   let creditT = null;

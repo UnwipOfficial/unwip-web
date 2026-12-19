@@ -319,6 +319,9 @@ window.UnwipLook = (function () {
       try { ac = new AudioContext(); } catch { return null; }
       const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
       master = ac.createGain(); master.connect(comp); comp.connect(ac.destination);
+      // a recording is listening (soundTrack): if the sound engine is put on hold, wake it, or the video would wait for it
+      ac.onstatechange = () => { if (!stalled && tap && ac && ac.state !== 'running' && (tap.stream.getAudioTracks()[0] || {}).readyState === 'live') { try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch {} } };
+      tapOut = comp; if (tap) { try { tap = ac.createMediaStreamDestination(); comp.connect(tap); } catch { tap = null; } }
       white = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = white.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     // an iPhone puts the sound on hold ("interrupted") while you're in another app, and sometimes leaves it there:
@@ -333,6 +336,25 @@ window.UnwipLook = (function () {
     return ac;
   }
   let stuckSince = 0;
+  // A screen video can carry the key sounds (owner, 19 Dec). The sounds are made inside Unwip, so they are handed
+  // straight to the recording: no microphone, nothing from the room, no other app's sound. Returns a sound track, or
+  // null where sound can't be made.
+  // A recorder holds the picture back while no sound arrives, and with no key being pressed nothing would: a tone far
+  // too quiet to hear (100 dB down) runs into the recording only, never the speakers, so sound always arrives.
+  let tap = null, tapOut = null, hum = null, stalled = false, aliveAt = -1;
+  // Is sound still reaching the recording? Asked once a second while a screen video with key sounds runs (proof.js
+  // soundWatch): the engine has to be running, be the one the recording listens to, and its clock has to have moved.
+  function soundAlive() {
+    if (!ac || !tap || tap.context !== ac || ac.state !== 'running') return false;
+    const tk = tap.stream.getAudioTracks()[0]; if (!tk || tk.readyState !== 'live') return false;
+    const t = ac.currentTime, moved = t !== aliveAt; aliveAt = t; return moved;
+  }
+  function soundTrack() {
+    stalled = false; aliveAt = -1;
+    const a = ctx(); if (!a || !tapOut) return null;
+    // (a recording stops its tracks when it ends, so each new recording gets a fresh one)
+    try { const live = tap && tap.context === a && (tap.stream.getAudioTracks()[0] || {}).readyState === 'live'; if (!live) { tap = a.createMediaStreamDestination(); tapOut.connect(tap); try { if (hum) hum.stop(); } catch {} hum = a.createOscillator(); hum.frequency.value = 30; const hg = a.createGain(); hg.gain.value = 0.00001; hum.connect(hg); hg.connect(tap); hum.start(); } return tap.stream.getAudioTracks()[0] || null; } catch { return null; }
+  }
   // back from another app: wake the sound before the first key, if it was in use
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running') { try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch {} } });
   const jit = (v, k = 0.08) => v * (1 - k + Math.random() * k * 2);
@@ -601,7 +623,7 @@ window.UnwipLook = (function () {
     el.addEventListener('keydown', e => { const k = soundFor(e); if (k) playKey(k); });
     el.addEventListener('input', e => animateLetters(e, el));
   }
-  return {
+  return { soundTrack, soundAlive, _stallSound() { stalled = true; return ac ? ac.suspend() : null; }, soundOn: () => typing.sound && typing.sound !== 'off',
     setTheme(id) { look = { ...look, theme: id }; save('unwip-look', look); applyLook(); }, THEMES,
     attach, openThemes, openTyping, applyLook, pageZoom, setMessyFade, updateFocus, playKey,
     typewriterActive, caretRect, typewriterPosition: () => typing.twPos || 0.45, smoothScroll: () => typing.twSmooth,

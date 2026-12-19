@@ -66,6 +66,7 @@ window.UnwipTimeline = (function () {
     return { el, get: () => { const t = $('.chipin-in', el); if (t && t.value.trim()) { const v = t.value.trim(); if (!vals.includes(v)) vals.push(v); } return [...vals]; } };
   }
 
+  const THREAD_COLOURS = ['#34528a', '#a8362a', '#3f6b35', '#b07a14', '#6d4a9c', '#1f7a82', '#b0527a', '#5d5850'];
   function renderTimeline() {
     const T = tl();
     const tv = $('#timeline-view');
@@ -77,14 +78,21 @@ window.UnwipTimeline = (function () {
     let min = starts.length ? Math.min(...starts) : (T.mode === 'dates' ? dayNum(today()) : 1);
     let max = ends.length ? Math.max(...ends) : min + 10;
     if (T.mode === 'dates') min -= 1; else min = Math.min(min, 1);
-    max = Math.max(max + 3, min + 12);
     const px = T.zoom || 70;
+    // Room to grow (owner, 19 Dec: an empty timeline stopped at day 14 with blank space beside it, and a book's last
+    // event sat three days from the end). The days now run at least to the edge of the view and a week past the
+    // last event, so there is always somewhere to drag to.
+    max = Math.max(max + 7, min + 12, min + Math.ceil(((tv && tv.clientWidth) || 1200) / px));
     const width = (max - min + 1) * px;
     // lanes
     let lanes;
     if (T.lanes === 'chars') {
       const names = [...new Set(shown.flatMap(e => (e.chars && e.chars.length) ? e.chars : ['—']))].sort((a, b) => a === '—' ? 1 : b === '—' ? -1 : a.localeCompare(b));
       lanes = names.map(n => ({ label: n === '—' ? 'No character' : n, events: shown.filter(e => n === '—' ? !(e.chars && e.chars.length) : e.chars.includes(n)) }));
+    } else if (T.lanes === 'threads') {
+      // Threads (owner, 19 Dec): one line per character, bending together where they share an event
+      const names = [...new Set(shown.flatMap(e => (e.chars && e.chars.length) ? e.chars : ['—']))].sort((a, b) => a === '—' ? 1 : b === '—' ? -1 : a.localeCompare(b));
+      lanes = [{ label: '', events: shown, threads: names }];
     } else lanes = [{ label: '', events: shown }];
     // stack overlapping events into rows inside each lane
     const C = T.mode === 'days' && window.UnwipCalendar && window.UnwipCalendar.on ? window.UnwipCalendar : null;
@@ -104,7 +112,22 @@ window.UnwipTimeline = (function () {
         return { e, x, w, row: r, span: en > s, tight: w < 150 };
       });
       ln.height = Math.max(1, rows.length) * ROW + 16;
+      if (ln.threads) {
+        const GAP = 62, home = n => 40 + ln.threads.indexOf(n) * GAP, lead = Math.max(10, Math.min(28, px * 0.45));
+        ln.items.forEach(it => { const who = (it.e.chars && it.e.chars.length) ? it.e.chars : ['—']; it.y = who.reduce((a, n) => a + home(n), 0) / who.length; it.top = it.y - 15; it.thread = true; it.tight = it.w < 150; });
+        ln.height = Math.max(2, ln.threads.length) * GAP + 26;
+        ln.paths = ln.threads.map((n, i) => {
+          const h = home(n), pts = [[0, h]];
+          ln.items.filter(it => ((it.e.chars && it.e.chars.length) ? it.e.chars : ['—']).includes(n)).sort((a, b) => a.x - b.x).forEach(it => pts.push([it.x - lead, h], [it.x + 4, it.y], [it.x + it.w - 4, it.y], [it.x + it.w + lead, h]));
+          pts.push([width, h]);
+          for (let k = 1; k < pts.length; k++) if (pts[k][0] < pts[k - 1][0]) pts[k][0] = pts[k - 1][0];   // events that overlap: never run backwards
+          let d = 'M' + pts[0][0] + ' ' + pts[0][1];
+          for (let k = 1; k < pts.length; k++) { const a = pts[k - 1], b = pts[k], mx = (a[0] + b[0]) / 2; d += ` C${mx} ${a[1]} ${mx} ${b[1]} ${b[0]} ${b[1]}`; }
+          return { n, d, y: h, c: THREAD_COLOURS[i % THREAD_COLOURS.length] };
+        });
+      }
     }
+    const side = T.lanes === 'chars' || T.lanes === 'threads' ? 140 : 0;
     const tick = d => {
       if (T.mode === 'dates') return new Date(numDay(d) + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(px < 40 ? {} : { year: '2-digit' }) });
       if (!C) return `Day ${d}`;
@@ -119,7 +142,7 @@ window.UnwipTimeline = (function () {
     tv.innerHTML = `
       <div class="tl-head">
         <div class="seg" title="How time is measured">${[['days', 'Story days'], ['dates', 'Calendar dates']].map(([k, l]) => `<button data-mode="${k}" class="${T.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div class="seg" title="Layout">${[['single', 'One line'], ['chars', 'By character']].map(([k, l]) => `<button data-lanes="${k}" class="${T.lanes === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="seg" title="Layout">${[['single', 'One line'], ['chars', 'By character'], ['threads', 'Threads']].map(([k, l]) => `<button data-lanes="${k}" class="${T.lanes === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <button class="btn small ghost tl-fbtn ${F.length ? 'on' : ''}" id="tl-filter" title="Follow one or more characters">${F.length ? esc(F.length <= 2 ? F.join(' + ') : F.length + ' characters') + (F.length > 1 ? (anyMode ? ' (any)' : ' (together)') : '') : 'All characters'} ▾</button>
         ${T.mode === 'days' && window.UnwipCalendar ? `<button class="btn small ghost" id="tl-cal" title="Name the months, weeks, seasons and moons of your world">🌙 ${C ? esc(C.calendar.name || 'Calendar') : 'Your own calendar…'}</button>` : ''}
         <span class="mb-zoom"><input type="range" id="tl-zoom" min="10" max="160" step="5" value="${px}"></span>
@@ -129,14 +152,15 @@ window.UnwipTimeline = (function () {
       </div>
       <div class="tl-scroll" id="tl-scroll">
         <div class="tl-inner" style="width:${width + 160}px">
-          <div class="tl-axis ${C ? 'cal' : ''}" style="margin-left:${T.lanes === 'chars' ? 140 : 0}px;width:${width}px">${ticks.map(d => `<span style="left:${(d - min) * px}px">${tick(d)}</span>`).join('')}${moonMarks()}</div>
+          <div class="tl-axis ${C ? 'cal' : ''}" style="margin-left:${side}px;width:${width}px">${ticks.map(d => `<span style="left:${(d - min) * px}px">${tick(d)}</span>`).join('')}${moonMarks()}</div>
           ${lanes.map(ln => `
             <div class="tl-lane" style="height:${ln.height}px">
-              ${T.lanes === 'chars' ? `<div class="tl-lane-label">${esc(ln.label)}</div>` : ''}
-              <div class="tl-track" style="margin-left:${T.lanes === 'chars' ? 140 : 0}px;width:${width}px;background-size:${px * step}px 100%">
+              ${T.lanes === 'chars' ? `<div class="tl-lane-label">${esc(ln.label)}</div>` : ''}${ln.paths ? `<div class="tl-lane-label tl-thread-names">${ln.paths.map(t => `<span style="top:${t.y - 9}px;color:${t.c}">${esc(t.n === '—' ? 'No character' : t.n)}</span>`).join('')}</div>` : ''}
+              <div class="tl-track" style="margin-left:${side}px;width:${width}px;background-size:${px * step}px 100%">
+                ${ln.paths ? `<svg class="tl-threads" width="${width}" height="${ln.height}" aria-hidden="true">${ln.paths.map(t => `<path d="${t.d}" stroke="${t.c}"/>`).join('')}</svg>` : ''}
                 ${ln.items.map(it => {
                   const chIds = evChapters(it.e), ch = chIds.length ? findNode(chIds[0]) : null, chMore = chIds.length > 1 ? ` +${chIds.length - 1}` : '';
-                  return `<div class="tl-ev ${it.span ? 'span' : ''} ${it.tight ? 'tight' : ''}" data-id="${it.e.id}" style="left:${it.x}px;top:${it.row * ROW + 10}px;width:${it.w}px;--ev:${it.e.color || EV_COLOURS[0]}">
+                  return `<div class="tl-ev ${it.span ? 'span' : ''} ${it.tight ? 'tight' : ''} ${it.thread ? 'thread' : ''} ${it.thread && px < 30 ? 'far' : ''}" data-id="${it.e.id}" title="${it.thread ? esc(it.e.title || 'Untitled event') : ''}" style="left:${it.x}px;top:${it.top != null ? it.top : it.row * ROW + 10}px;width:${it.w}px;--ev:${it.e.color || EV_COLOURS[0]}">
                     <i class="tl-grip" title="Drag to make it longer or shorter" aria-hidden="true"></i>
                     <b>${esc(it.e.title || 'Untitled event')}</b>
                     <span>${C && evStart(it.e, T) != null ? `<em class="tl-wd">${esc(C.label(evStart(it.e, T)))}</em>` : ''}${ch ? '§ ' + esc(ch.node.title) + chMore : ''}${(it.e.chars || []).length && T.lanes !== 'chars' ? (ch ? ' · ' : '') + esc(it.e.chars.join(', ')) : ''}</span>

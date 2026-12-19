@@ -238,7 +238,7 @@ window.UnwipAbout = (function () {
   function footer() {
     const home = document.getElementById('write-home'); if (!home || home.querySelector('.lib-foot')) return;
     const f = document.createElement('footer'); f.className = 'lib-foot';
-    f.innerHTML = `<div class="noai"><span class="noai-badge">No AI</span><span>Unwip doesn’t use AI to write, edit, suggest or draw, maps included. Checks, insights and random maps follow fixed rules on your device.</span></div>
+    f.innerHTML = `<div class="noai"><span class="noai-badge">No AI inside</span><span>Unwip doesn’t use AI to write, edit, suggest or draw, maps included. Checks, insights and random maps follow fixed rules on your device.</span></div>
       <div class="lib-links"><button class="link-btn" type="button" data-a="about">About Unwip</button><span>·</span><button class="link-btn" type="button" data-a="report">Report a problem</button></div>`;
     f.querySelector('[data-a="about"]').onclick = about;
     f.querySelector('[data-a="report"]').onclick = report;
