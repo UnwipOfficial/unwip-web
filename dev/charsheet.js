@@ -28,6 +28,10 @@ window.UnwipCharSheet = (function () {
     back: '<path d="M8 4h8l3 16H5z"/><path d="M9 4c0 3 1.5 4 3 4s3-1 3-4"/>',
     hand: '<path d="M14.5 3.5l6 6L9 21l-6-6z"/><path d="M3 21l3-3"/>'
   };
+  // each slot's own picture, from the symbols used in sigils and coats of arms (owner, 19 Dec); the line icons above stay
+  // as the fallback
+  const SLOT_SYM = { back: 'cape', ringl: 'ring', ringr: 'ring', legs: 'legarmor', head: 'helm', neck: 'pendant', chest: 'chestarmor', gloves: 'gauntlet', main: 'broadsword', off: 'checkshield', other: 'bag' };
+  const slotIc = (sid, ic) => (window.UnwipSymbols && window.UnwipSymbols.ui(SLOT_SYM[sid], 22)) || svg(ICON[ic]);
   const svg = (p, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const SKILLISH = new Set(['skill', 'spell', 'ability', 'perk', 'trait', 'class', 'title']);
   const keyOf = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -164,7 +168,7 @@ window.UnwipCharSheet = (function () {
       const slotHtml = SLOTS.map(([sid, label, col, row, ic]) => {
         const e = slotAt(sid, ci), isNew = e && si > 0 && Math.max(0, at(e.ch)) > prevCi;
         return `<button type="button" class="cs-slot ${e ? 'r-' + (e.rar || 'common') : 'empty'} ${st.sel === sid ? 'sel' : ''}" data-slot="${sid}" style="grid-column:${col};grid-row:${row}">
-          <span class="cs-ic">${svg(ICON[ic])}</span><span class="cs-st"><span class="cs-k">${esc(label)}</span><span class="cs-v">${e ? esc(e.name) : 'Empty'}</span>${e ? `<span class="cs-r">${esc(RNAME[e.rar] || 'Common')}${isNew ? ' · new' : ''}</span>` : ''}</span></button>`;
+          <span class="cs-ic">${slotIc(sid, ic)}</span><span class="cs-st"><span class="cs-k">${esc(label)}</span><span class="cs-v">${e ? esc(e.name) : 'Empty'}</span>${e ? `<span class="cs-r">${esc(RNAME[e.rar] || 'Common')}${isNew ? ' · new' : ''}</span>` : ''}</span></button>`;
       }).join('');
       const sel = SLOTS.find(x => x[0] === st.sel), selE = slotAt(st.sel, ci);
       const editing = st.editing;

@@ -93,12 +93,15 @@ window.UnwipTimeline = (function () {
       const rows = [];
       ln.items = ln.events.slice().sort((a, b) => evStart(a, T) - evStart(b, T)).map(e => {
         const s = evStart(e, T), en = evEnd(e, T);
-        const minW = Math.max(150, (en - s + 1) * px - 8);
+        // the bar is as long as the event (beta tester, 18 Dec: every short event was 150 px wide, so a one-day and a
+        // two-day event looked the same and neither matched the days above). When the bar is too short for its words
+        // they run on to its right, and that room is kept free so nothing lands on top of them.
+        const w = Math.max(22, (en - s + 1) * px - 8), room = Math.max(w, 150);
         const x = (s - min) * px + 4;
         let r = rows.findIndex(endX => endX <= x);
         if (r < 0) { r = rows.length; rows.push(0); }
-        rows[r] = x + minW + 8;
-        return { e, x, w: minW, row: r, span: en > s };
+        rows[r] = x + room + 8;
+        return { e, x, w, row: r, span: en > s, tight: w < 150 };
       });
       ln.height = Math.max(1, rows.length) * ROW + 16;
     }
@@ -133,7 +136,8 @@ window.UnwipTimeline = (function () {
               <div class="tl-track" style="margin-left:${T.lanes === 'chars' ? 140 : 0}px;width:${width}px;background-size:${px * step}px 100%">
                 ${ln.items.map(it => {
                   const chIds = evChapters(it.e), ch = chIds.length ? findNode(chIds[0]) : null, chMore = chIds.length > 1 ? ` +${chIds.length - 1}` : '';
-                  return `<div class="tl-ev ${it.span ? 'span' : ''}" data-id="${it.e.id}" style="left:${it.x}px;top:${it.row * ROW + 10}px;width:${it.w}px;--ev:${it.e.color || EV_COLOURS[0]}">
+                  return `<div class="tl-ev ${it.span ? 'span' : ''} ${it.tight ? 'tight' : ''}" data-id="${it.e.id}" style="left:${it.x}px;top:${it.row * ROW + 10}px;width:${it.w}px;--ev:${it.e.color || EV_COLOURS[0]}">
+                    <i class="tl-grip" title="Drag to make it longer or shorter" aria-hidden="true"></i>
                     <b>${esc(it.e.title || 'Untitled event')}</b>
                     <span>${C && evStart(it.e, T) != null ? `<em class="tl-wd">${esc(C.label(evStart(it.e, T)))}</em>` : ''}${ch ? '§ ' + esc(ch.node.title) + chMore : ''}${(it.e.chars || []).length && T.lanes !== 'chars' ? (ch ? ' · ' : '') + esc(it.e.chars.join(', ')) : ''}</span>
                   </div>`;
@@ -178,6 +182,15 @@ window.UnwipTimeline = (function () {
         if (down.button !== 0) return;
         down.preventDefault();
         const sx = down.clientX, ox = parseFloat(el.style.left); let moved = 0;
+        // the right-hand edge stretches or shrinks it, a day at a time
+        if (down.target.closest('.tl-grip')) {
+          const ow = parseFloat(el.style.width), start = evStart(ev, T), len0 = evEnd(ev, T) - start + 1; let len = len0;
+          const rm = m => { len = Math.max(1, Math.round((ow + 8 + m.clientX - sx) / px)); el.style.width = Math.max(22, len * px - 8) + 'px'; el.classList.add('dragging'); };
+          const ru = () => { document.removeEventListener('mousemove', rm); document.removeEventListener('mouseup', ru);
+            if (len !== len0) { if (T.mode === 'dates') ev.endDate = len > 1 ? numDay(start + len - 1) : null; else ev.endDay = len > 1 ? start + len - 1 : null; scheduleMeta(); }
+            renderTimeline(); };
+          document.addEventListener('mousemove', rm); document.addEventListener('mouseup', ru); return;
+        }
         const mm = m => { const dx = m.clientX - sx; if (Math.abs(dx) > 3) moved = dx; el.style.left = ox + dx + 'px'; el.classList.add('dragging'); };
         const mu = () => {
           document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu);
@@ -247,9 +260,10 @@ window.UnwipTimeline = (function () {
     const v = id => $('#' + id, body).value;
     ev.title = v('ev-title').trim() || 'Untitled event';
     ev.day = v('ev-day') === '' ? null : +v('ev-day');
-    ev.endDay = v('ev-endday') === '' || +v('ev-endday') <= (ev.day ?? -1e9) ? null : +v('ev-endday');
+    // (an end on the same day is kept as typed: it came back empty, which read as not saved. Beta tester, 18 Dec)
+    ev.endDay = v('ev-endday') === '' || +v('ev-endday') < (ev.day ?? -1e9) ? null : +v('ev-endday');
     ev.date = v('ev-date') || null;
-    ev.endDate = v('ev-enddate') && ev.date && v('ev-enddate') > ev.date ? v('ev-enddate') : null;
+    ev.endDate = v('ev-enddate') && ev.date && v('ev-enddate') >= ev.date ? v('ev-enddate') : null;
     ev.chars = charsIn.get();
     setEvChapters(ev, chIds);
     ev.note = v('ev-note');

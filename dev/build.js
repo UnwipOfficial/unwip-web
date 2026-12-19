@@ -8,16 +8,22 @@ window.UnwipBuild = (function () {
   const { $, $$, esc, I, api } = U;
 
   const KINDS = {
-    map: { icon: '🗺️', name: 'Map', plural: 'Maps', blurb: 'Coastlines, kingdoms, towns and cities. Link one into any book.' },
-    magic: { icon: '📜', name: 'Magic system', plural: 'Magic systems', blurb: 'Where the power comes from, what it costs, and rules Unwip checks your spells against.' },
-    runes: { icon: 'ᚱ', name: 'Rune alphabet', plural: 'Rune alphabets', blurb: 'Draw runes on a dot grid, then write words, names and inscriptions in them.' },
-    sigil: { icon: '✴️', name: 'Sigil', plural: 'Sigils', blurb: 'Draw in one slice and it repeats around the circle. Add a ring of runes.' },
-    arms: { icon: '🛡️', name: 'Coat of arms', plural: 'Coats of arms', blurb: 'Shield, colours, symbols and a motto, with the herald’s description written for you.' },
-    stats: { icon: '📊', name: 'Stat system', plural: 'Stat systems', blurb: 'LitRPG stats and how they grow each level, an XP curve, and a status screen at any level.' },
-    insignia: { icon: '⬢', name: 'Insignia', plural: 'Insignia', blurb: 'Emblems for corporations, gangs and units: a hard frame, a line symbol, flat colours and a name.' },
-    person: { icon: '👤', name: 'Character', plural: 'Characters of the world', blurb: 'Someone who belongs to your world before any book. Add them to a book whenever you like.' }
+    map: { sym: 'treasuremap', icon: '🗺️', name: 'Map', plural: 'Maps', blurb: 'Coastlines, kingdoms, towns and cities. Link one into any book.' },
+    magic: { sym: 'scroll', icon: '📜', name: 'Magic system', plural: 'Magic systems', blurb: 'Where the power comes from, what it costs, and rules Unwip checks your spells against.' },
+    runes: { sym: 'runestone', icon: 'ᚱ', name: 'Rune alphabet', plural: 'Rune alphabets', blurb: 'Draw runes on a dot grid, then write words, names and inscriptions in them.' },
+    sigil: { sym: 'pentagram', icon: '✴️', name: 'Sigil', plural: 'Sigils', blurb: 'Draw in one slice and it repeats around the circle. Add a ring of runes.' },
+    arms: { sym: 'checkshield', icon: '🛡️', name: 'Coat of arms', plural: 'Coats of arms', blurb: 'Shield, colours, symbols and a motto, with the herald’s description written for you.' },
+    stats: { sym: 'histogram', icon: '📊', name: 'Stat system', plural: 'Stat systems', blurb: 'LitRPG stats and how they grow each level, an XP curve, and a status screen at any level.' },
+    insignia: { sym: 'hexnut', icon: '⬢', name: 'Insignia', plural: 'Insignia', blurb: 'Emblems for corporations, gangs and units: a hard frame, a line symbol, flat colours and a name.' },
+    person: { sym: 'figure', icon: '👤', name: 'Character', plural: 'Characters of the world', blurb: 'Someone who belongs to your world before any book. Add them to a book whenever you like.' }
   };
   const ORDER = ['map', 'magic', 'runes', 'sigil', 'arms', 'insignia', 'stats', 'person'];
+  // Icons (owner, 19 Dec): the same symbols as in sigils and coats of arms, used for Unwip's own cards and tabs so the
+  // app has one family of pictures. If the symbols aren't loaded, the old emoji shows.
+  const SY = () => window.UnwipSymbols;
+  const symIc = (sym, fallback) => SY() && SY().ui(sym) ? `<span class="bd-ic">${SY().ui(sym, 26)}</span>` : `<span>${fallback}</span>`;
+  const kindIc = k => symIc(KINDS[k].sym, KINDS[k].icon);
+  (function tabIcons() { if (!SY()) return; for (const [t, sym] of [['write', 'quillink'], ['play', 'gamepad'], ['build', 'hammer'], ['world', 'globe']]) { const b = document.querySelector(`#lib-tabs [data-tab="${t}"]`); if (b && !b.querySelector('svg') && SY().ui(sym)) b.innerHTML = SY().ui(sym, 17) + `<span>${esc(b.textContent)}</span>`; } })();
   // new magic systems, rune alphabets, sigils and insignia are offered at the Lore level; ones you already made always show
   const LORE_KINDS = new Set(['magic', 'runes', 'sigil', 'insignia', 'person']);
   // phones stop at Detail: Open World pieces (Lore) made on an iPad or computer are listed in Build there and open
@@ -112,10 +118,10 @@ window.UnwipBuild = (function () {
     box.innerHTML = `
       ${window.UnwipBible && (world ? !phone() : phone()) ? `<div id="sbb-shelf-slot">${window.UnwipBible.lastShelf || ''}</div>` : ''}
       <div class="pl-head"><div><h1>${world ? 'Open World' : 'Build'}</h1><p>${world ? 'The deep end of your world: magic systems, rune alphabets, sigils and insignia. Like everything in Build, they belong to the world, not one book, so any book can use them.' : 'The pieces of your world: maps, coats of arms and stat systems. They belong to the world, not one book, so any book can use them.' + (U.level && U.level() >= 2 ? ' Magic, runes, sigils and insignia are in Open World.' : '')}</p></div></div>
-      <div class="pl-tools bd-tools">${NEW_ORDER().filter(inScope).map(k => `<button class="pl-tool" data-new="${k}"><span class="${k === 'runes' ? 'bd-rune-ic' : ''}">${KINDS[k].icon}</span><b>New ${KINDS[k].name.toLowerCase()}</b><em>${esc(KINDS[k].blurb)}</em></button>`).join('')}${world && !phone() && window.UnwipCharSheet ? `<button class="pl-tool" data-csheet><span>🎒</span><b>New character sheet</b><em>Name a character once, put them in the books they’re in, and give them gear slot by slot, chapter by chapter.</em></button>` : ''}</div>
+      <div class="pl-tools bd-tools">${NEW_ORDER().filter(inScope).map(k => `<button class="pl-tool" data-new="${k}">${kindIc(k)}<b>New ${KINDS[k].name.toLowerCase()}</b><em>${esc(KINDS[k].blurb)}</em></button>`).join('')}${world && !phone() && window.UnwipCharSheet ? `<button class="pl-tool" data-csheet>${symIc('backpack', '🎒')}<b>New character sheet</b><em>Name a character once, put them in the books they’re in, and give them gear slot by slot, chapter by chapter.</em></button>` : ''}</div>
       ${items.some(x => inScope(x.kind)) ? ORDER.filter(k => inScope(k) && by(k).length).map((k, i, shown) => `${!world && LORE_KINDS.has(k) && shown.findIndex(x => LORE_KINDS.has(x)) === i ? `<div class="bd-from"><b>From Open World</b><span>${phone() ? 'Made on an iPad or computer. On a phone they show here, view only.' : 'These belong to Open World, which shows at Lore. They’re listed here so nothing goes missing at Focus and Detail.'}</span></div>` : ''}<div class="lib-row bd-row"><h1>${KINDS[k].plural}</h1></div>
         <div class="bd-grid">${by(k).map(x => `<div class="bd-card" data-id="${x.id}" tabindex="0">
-          <div class="bd-thumb ${x.thumb ? '' : 'empty'}">${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : `<span>${KINDS[k].icon}</span>`}</div>
+          <div class="bd-thumb ${x.thumb ? '' : 'empty'}">${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : `<span>${SY() && SY().ui(KINDS[k].sym, 44) || KINDS[k].icon}</span>`}</div>
           <div class="bd-ct"><b>${esc(x.title || 'Untitled')}</b><span>${esc(KINDS[k].name)} · ${viewOnly(k) ? 'View only' : ago(x.updated || x.created || 0)}</span></div>
           ${viewOnly(k) ? '' : '<button class="icon-btn small bd-more" title="More">⋯</button>'}</div>`).join('')}</div>`).join('')
         : `<p class="lib-empty">${world ? 'Nothing here yet. Pick something above to start.' : 'Nothing built yet. Pick something above to start: a map is a good first piece.'}</p>`}`;
@@ -196,7 +202,7 @@ window.UnwipBuild = (function () {
     if (it.kind === 'arms') return [d.charge, ...(d.extras || []).map(e => e.k)];
     if (it.kind === 'sigil') return (d.syms || []).map(y => y.k);
     if (it.kind === 'magic') return (d.elements || []).map(e => e.sym).filter(Boolean);
-    if (it.kind === 'insignia') return ((editors.insignia || {}).SYMBOLS || []).includes(d.symbol) ? [] : [d.symbol];   // its own line symbols need no credit
+    if (it.kind === 'insignia') return [d.symbol, ...(d.more || []).map(m => m.k)].filter(k => !((editors.insignia || {}).SYMBOLS || []).includes(k));   // its own line symbols need no credit
     return []; };
   let creditT = null;
   const creditSoon = () => { clearTimeout(creditT); creditT = setTimeout(showCredit, 250); };
@@ -220,7 +226,7 @@ window.UnwipBuild = (function () {
     if (it.kind === 'map') return openMap(it);
     const ed = editors[it.kind]; if (!ed) { U.toast('This needs a newer Unwip.', 'warn'); return close(); }
     top.classList.remove('hidden');
-    $('#bd-kind').textContent = KINDS[it.kind].icon + ' ' + KINDS[it.kind].name;
+    $('#bd-kind').innerHTML = (SY() && SY().ui(KINDS[it.kind].sym, 16) || esc(KINDS[it.kind].icon)) + ' ' + esc(KINDS[it.kind].name);
     $('#bd-title').value = it.title || '';
     saved('Saved');
     $('#bd-acts').innerHTML = `<span class="bd-extra"></span>
@@ -377,6 +383,7 @@ window.UnwipBuild = (function () {
     const project = here ? U.S.project : await api.openProject(slug); if (!project) return;
     const root = project.binder.find(n => n.root && n.kind === ROOT) || project.binder.find(n => n.root && n.kind === 'notes') || project.binder.find(n => n.root && n.kind === 'manuscript');
     const node = { id: U.uid(), type: 'doc', title: it.title || KINDS[it.kind].name, words: 0, icon: isMap ? '🗺️' : undefined };
+    if (it.kind === 'person') node.worldRef = it.id;   // so Gear and stats can find them in this book later
     if (isMap) {
       node.map = true;
       if (how === 'link') node.buildRef = it.id;
@@ -391,11 +398,40 @@ window.UnwipBuild = (function () {
     root.children = root.children || []; root.children.push(node); root.open = true;
     if (here) { U.scheduleMeta(); U.renderBinder(); } else await api.saveProjectMeta(slug, project);
     U.toast(`Added to <b>${esc(project.title)}</b> › ${esc(root.title)}${isMap && how === 'link' ? ' (linked)' : ''}.`, '', 5000);
+    return { slug, id: node.id };
+  }
+  // Gear and stats for a character of the world (owner, 19 Dec). Gear changes chapter by chapter, so the sheet with the
+  // figure lives in a book. This finds the character in the books they've been added to (by the mark Add to book
+  // leaves, or by name for ones added before that), opens the book at their page and shows the sheet. Not in a book
+  // yet: it offers Add to book first.
+  async function gearFor(it) {
+    await saveNow();
+    const name = (it.title || '').trim().toLowerCase(), found = [];
+    for (const p of await api.listProjects()) {
+      const pr = U.S.slug === p.slug && U.S.project ? U.S.project : await api.openProject(p.slug).catch(() => null); if (!pr || !pr.binder) continue;
+      const root = pr.binder.find(n => n.root && n.kind === 'characters'); if (!root) continue;
+      let byRef = null, byName = null; U.walkTree(root.children || [], n => { if (n.type !== 'doc') return; if (n.worldRef === it.id) byRef = byRef || n; else if (name && (n.title || '').trim().toLowerCase() === name) byName = byName || n; });
+      if (byRef || byName) found.push({ slug: p.slug, title: p.title, id: (byRef || byName).id });
+    }
+    let pick = found[0];
+    if (!found.length) {
+      const ok = await U.modal({ title: 'Gear and stats', body: `<p><b>${esc(it.title || 'This character')}</b> isn’t in a book yet.</p><p class="hint">Gear, stats and skills change chapter by chapter, so they are kept with a book. Add them to one and the sheet opens there.</p>`, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Add to book…', value: true, kind: 'primary' }] });
+      if (!ok) return; pick = await addToBook(it); if (!pick) return;
+    } else if (found.length > 1) {
+      const body = document.createElement('div'); body.innerHTML = `<div class="field"><label>Which book?</label><select id="gf-p">${found.map((f, i) => `<option value="${i}">${esc(f.title)}</option>`).join('')}</select></div>`;
+      const ok = await U.modal({ title: 'Gear and stats', body, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Open', value: true, kind: 'primary' }] });
+      if (!ok) return; pick = found[+$('#gf-p', body).value];
+    }
+    if (cur) await close(true);
+    show(false); ret = null;   // leave Build: the sheet opens over the book
+    if (U.S.slug !== pick.slug || !U.S.project) await U.openProject(pick.slug);
+    await U.openDoc(pick.id);
+    if (window.UnwipCharSheet) await window.UnwipCharSheet.open(pick.id);
   }
 
   // what a book can borrow from Build (runes and sigils as coat-of-arms charges, alphabets for a sigil's ring)
   async function all(kind) { await refresh(); const out = []; for (const h of items.filter(x => !kind || x.kind === kind)) { const it = await get(h.id); if (it) out.push(it); } return out; }
 
   { const bb = document.getElementById('btn-build-book'); if (bb) { bb.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V9l3-2 3 2v3h4V9l3-2 3 2v12z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/><path d="M7 7V3M17 7V3"/></svg><span class="tb-label">Build</span>'; bb.onclick = () => fromBook(); } }
-  return { KINDS, editors, render, refresh, open, close, create, newPerson, fromBook, flush, get from() { return ret; }, readMap, writeMap, get, put, all, svgCanvas, svgURL, loadFonts, copyCanvas, savePNG, canvasBytes, addToBook, get items() { return items; } };
+  return { KINDS, editors, render, refresh, open, close, create, newPerson, fromBook, flush, get from() { return ret; }, readMap, writeMap, get, put, all, svgCanvas, svgURL, loadFonts, copyCanvas, savePNG, canvasBytes, addToBook, gearFor, get items() { return items; } };
 })();

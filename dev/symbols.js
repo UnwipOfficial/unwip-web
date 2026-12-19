@@ -5,7 +5,7 @@ window.UnwipSymbols = (function () {
   'use strict';
   const U = window.__unwip;
   const SECTIONS = [['shapes', 'Shapes'], ['beasts', 'Beasts'], ['birds', 'Birds'], ['dragons', 'Dragons & monsters'], ['creatures', 'Creatures'],
-    ['plants', 'Plants'], ['sky', 'Sun, moon & stars'], ['magic', 'Elements & magic'], ['weapons', 'Weapons & tools'], ['things', 'Places & things'], ['dark', 'Death & dark'], ['numerals', 'Numerals']];
+    ['plants', 'Plants'], ['sky', 'Sun, moon & stars'], ['magic', 'Elements & magic'], ['gear', 'Gear & tools'], ['weapons', 'Weapons & tools'], ['things', 'Places & things'], ['dark', 'Death & dark'], ['numerals', 'Numerals']];
   const DEFS = {};   // key -> { label, section, b1, b2, paths, box (512: game-icons; 0: drawn around 0,0 about 84 across), evenodd, cut }
   // from game-icons.net
   for (const [k, [label, section, b1, b2, d, by]] of Object.entries(window.UnwipSymbolData || {})) DEFS[k] = { label, section, b1, b2, paths: [d], box: 512, by };
@@ -37,6 +37,9 @@ window.UnwipSymbols = (function () {
     if (D.box) return `<g transform="scale(${k.toFixed(4)}) translate(${-D.box / 2} ${-D.box / 2})">${paths}</g>`;
     return D.scale && D.scale !== 1 ? `<g transform="scale(${D.scale.toFixed(3)})">${paths}</g>` : paths;
   }
+  // a symbol as one of Unwip's own icons (tabs, Build cards, character sheet slots): the same shapes as in sigils and
+  // coats of arms, in the colour of the words beside it (owner, 19 Dec)
+  const ui = (key, size = 18) => DEFS[key] ? `<svg class="sym-ui" viewBox="-46 -46 92 92" width="${size}" height="${size}" aria-hidden="true">${g(key, 'currentColor')}</svg>` : '';
   const icon = (key, col) => `<svg viewBox="-50 -50 100 100" width="34" height="34">${g(key, col || 'currentColor')}</svg>`;
 
   // ---- the picker: sections, a search box; resolves with the key picked (or null)
@@ -71,5 +74,5 @@ window.UnwipSymbols = (function () {
     const names = by.length === 1 ? by[0] : by.slice(0, -1).join(', ') + ' and ' + by[by.length - 1];
     return { by, line: `Symbols by ${names}, game-icons.net, CC BY 3.0` };
   }
-  return { SECTIONS, register, get, g, icon, pick, inSection, roman, credit, keys: () => Object.keys(DEFS) };
+  return { SECTIONS, register, get, g, ui, icon, pick, inSection, roman, credit, keys: () => Object.keys(DEFS) };
 })();

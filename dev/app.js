@@ -3740,18 +3740,26 @@
   // use the browser's find, which also matched the buttons and binder, and took the focus out of the box after every
   // key, so Backspace stopped after each letter. Now you can type or backspace freely; Enter goes to the next match.
   let findState = { text: '', idx: -1 }, findTimer = 0;
+  // Where Find looks: the chapter on the page; in the Outline, Corkboard, Timeline and the other views, that view
+  // (beta tester, 18 Dec: in the Outline it searched the chapter hidden behind it and marked nothing you could see)
+  const VIEW_EL = { outline: '#outline-view', cork: '#cork-view', mood: '#mood-view', timeline: '#timeline-view', insights: '#insights-view' };
+  const findRoot = () => (S.view && S.view !== 'write' && VIEW_EL[S.view] && $(VIEW_EL[S.view])) || editor;
+  // every match in order down the page: a stretch of text, or a box (a synopsis, a POV) whose words hold it
   function findRanges(text) {
     if (!text) return [];
-    const needle = text.toLowerCase(), out = [];
-    const tw = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    const needle = text.toLowerCase(), out = [], root = findRoot();
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: n => n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : /^(TEXTAREA|INPUT)$/.test(n.tagName) ? NodeFilter.FILTER_ACCEPT : /^(SELECT|DATALIST|SCRIPT|STYLE)$/.test(n.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP });
     for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      if (n.nodeType === 1) { if (root !== editor && /^(text|search|)$/.test(n.type === 'textarea' ? '' : n.type || '') && String(n.value || '').toLowerCase().includes(needle) && n.getClientRects().length) out.push({ el: n }); continue; }
+      if (n.parentElement && /^(TEXTAREA|OPTION)$/.test(n.parentElement.tagName)) continue;
       const hay = n.data.toLowerCase(); let i = hay.indexOf(needle);
       while (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + text.length); out.push(r); i = hay.indexOf(needle, i + needle.length); }
     }
     return out;
   }
-  function clearFindMarks() { try { CSS.highlights.delete('unwip-find'); CSS.highlights.delete('unwip-find-cur'); } catch {} findState = { text: '', idx: -1 }; }
-  function closeFind() { clearTimeout(findTimer); findbar.classList.add('hidden'); $('#find-count').textContent = ''; clearFindMarks(); restoreRange(); }
+  const clearFindBoxes = () => $$('.find-box, .find-box-cur').forEach(e => e.classList.remove('find-box', 'find-box-cur'));
+  function clearFindMarks() { try { CSS.highlights.delete('unwip-find'); CSS.highlights.delete('unwip-find-cur'); } catch {} clearFindBoxes(); findState = { text: '', idx: -1 }; }
+  function closeFind() { clearTimeout(findTimer); findbar.classList.add('hidden'); $('#find-count').textContent = ''; clearFindMarks(); if (S.view === 'write' || !S.view) restoreRange(); }
   function runFind(forward = true, next = true) {
     clearTimeout(findTimer);
     // closed: never mark anything (iPad, 6 Nov: the keyboard commits a last correction in the box as it closes, which
@@ -3764,11 +3772,16 @@
     let idx = findState.text === t && next ? findState.idx + (forward ? 1 : -1) : findState.text === t ? findState.idx : 0;
     idx = (idx + rs.length) % rs.length;
     findState = { text: t, idx };
-    try { if (window.Highlight && CSS.highlights) { CSS.highlights.set('unwip-find', new Highlight(...rs)); CSS.highlights.set('unwip-find-cur', new Highlight(rs[idx])); } } catch {}
-    const el = rs[idx].startContainer.parentElement;
+    clearFindBoxes();
+    const ranges = rs.filter(r => !r.el), cur = rs[idx];
+    try { if (window.Highlight && CSS.highlights) { CSS.highlights.set('unwip-find', new Highlight(...ranges)); if (cur.el) CSS.highlights.delete('unwip-find-cur'); else CSS.highlights.set('unwip-find-cur', new Highlight(cur)); } } catch {}
+    rs.forEach(r => { if (r.el) r.el.classList.add(r === cur ? 'find-box-cur' : 'find-box'); });
+    const el = cur.el || cur.startContainer.parentElement;
     if (el) el.scrollIntoView({ block: 'center', behavior: next ? 'smooth' : 'auto' });
     count.textContent = `${idx + 1} of ${rs.length}`;
   }
+  // moving to another view with Find open: look there now
+  on('view', () => { if (!findbar.classList.contains('hidden')) { findState = { text: '', idx: -1 }; runFind(true, false); } });
   // typing in the box: wait for a short pause, so backspacing over a word doesn't search after every key
   findInput.addEventListener('input', () => { clearTimeout(findTimer); if (findbar.classList.contains('hidden')) return; if (!findInput.value) { $('#find-count').textContent = ''; clearFindMarks(); return; } findTimer = setTimeout(() => runFind(true, false), 250); });
   findInput.addEventListener('keydown', e => {
@@ -5008,13 +5021,20 @@
     const counts = Object.fromEntries(statusList().map(x => [x.id, 0]));
     rows.forEach(r => { if (r.n.type === 'doc' && statusOf(r.n.status)) counts[r.n.status]++; });
     const docsN = rows.filter(r => r.n.type === 'doc').length;
+    // Plot threads (beta tester, 18 Dec): a column for each thread you're weaving through the book, with a note per
+    // chapter on what it does there. Its heading says how long it's been quiet, so none is dropped for 20 chapters
+    // without you seeing it. Kept in the book: project.plots [{ id, name, c }], and on a chapter plot { [id]: note }.
+    const plots = S.project.plots || [];
+    const docs = rows.filter(r => r.n.type === 'doc');
+    const quiet = p => { let last = -1; docs.forEach((r, i) => { if (((r.n.plot || {})[p.id] || '').trim()) last = i; }); return last < 0 ? null : docs.length - 1 - last; };
+    const cols = `34px minmax(160px, 1.1fr) minmax(220px, 2.4fr) 120px 120px 70px${plots.map(() => ' minmax(170px, 1fr)').join('')}`;
     ov.innerHTML = `
       <div class="ol-head">
         <div><h2>Outline</h2><span>${docsN} documents · ${fmt(total)} words${goal ? ` of ${fmt(goal)}` : ''}</span></div>
         <div class="ol-status-wrap"><div class="ol-status-bar" title="Progress by status">${statusList().slice().reverse().map(x => counts[x.id] ? `<i style="--st:${x.color};flex:${counts[x.id]}" title="${esc(x.name)}: ${counts[x.id]}"></i>` : '').join('')}${docsN - Object.values(counts).reduce((a, b) => a + b, 0) ? `<i style="--st:var(--line);flex:${docsN - Object.values(counts).reduce((a, b) => a + b, 0)}"></i>` : ''}</div><button class="btn small ghost" id="ol-edit-status">Edit status labels…</button></div>
       </div>
-      <div class="ol-table">
-        <div class="ol-row ol-th"><span>#</span><span>Title</span><span>Synopsis</span><span>POV</span><span>Status</span><span class="num">Words</span></div>
+      <div class="ol-scroll"><div class="ol-table ${plots.length ? 'has-plots' : ''}" style="--ol-cols:${cols};${plots.length ? `min-width:${760 + plots.length * 180}px` : ''}">
+        <div class="ol-row ol-th"><span>#</span><span>Title</span><span>Synopsis</span><span>POV</span><span>Status</span><span class="num">Words</span>${plots.map(p => { const q = quiet(p); return `<span class="ol-plot-h" style="--pc:${esc(p.c)}"><button type="button" class="ol-plot-name" data-plot="${esc(p.id)}" title="Rename, recolour or remove this plot thread">${esc(p.name)}</button><small class="${q != null && q >= 5 ? 'warn' : ''}">${q == null ? 'not started' : q === 0 ? 'in the last chapter' : `quiet for ${q} chapter${q === 1 ? '' : 's'}`}</small></span>`; }).join('')}</div>
         ${rows.map(({ n, depth, no }) => `
           <div class="ol-row ${n.type}" data-id="${n.id}">
             <span class="ol-no">${no}</span>
@@ -5023,12 +5043,40 @@
             <span><input class="ol-pov" value="${esc(n.pov || '')}" placeholder="POV" title="POV (point of view): the character this chapter is told through" list="ol-pov-list"></span>
             <span>${n.type === 'doc' ? `<select class="ol-status" style="--st:${statusColor(n.status)}">${statusOptions().map(([v, l]) => `<option value="${v}" ${v === (n.status || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</span>
             <span class="num">${fmt(folderWords(n))}</span>
+            ${plots.map(p => `<span class="ol-plot-c ${((n.plot || {})[p.id] || '').trim() ? 'on' : ''}" style="--pc:${esc(p.c)}">${n.type === 'doc' ? `<textarea class="ol-plot" rows="1" data-plot="${esc(p.id)}" placeholder="…" aria-label="${esc(p.name)} in ${esc(n.title || 'Untitled')}">${esc((n.plot || {})[p.id] || '')}</textarea>` : ''}</span>`).join('')}
           </div>`).join('')}
-      </div>
+      </div></div>
+      <p class="ol-plot-add"><button type="button" class="btn small" id="ol-add-plot">+ Plot thread</button><span>A column for something you want woven through the book (a mystery, a romance, a danger). Note what it does in each chapter; the heading shows how long it's been quiet.</span></p>
       <datalist id="ol-pov-list">${[...new Set(window.FolioNames.entries.filter(e => e.kind === 'Character' && !e.primary).map(e => e.text))].map(t => `<option value="${esc(t)}">`).join('')}</datalist>
       <p class="ol-tip">Drag documents in the binder to reorder. Click a title to open it. Synopses also show under the title while you write at the Detail level.</p>`;
     $$('.ol-syn', ov).forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }; requestAnimationFrame(fit); t.oninput = () => { findNode(t.closest('.ol-row').dataset.id).node.synopsis = t.value; fit(); scheduleMeta(); }; });
-    $$('.ol-pov', ov).forEach(t => t.oninput = () => { findNode(t.closest('.ol-row').dataset.id).node.pov = t.value; scheduleMeta(); });
+    $$('.ol-pov', ov).forEach(t => {
+      t.oninput = () => { findNode(t.closest('.ol-row').dataset.id).node.pov = t.value; scheduleMeta(); };
+      // the list under the box only offers names that match what's in it, so with a name already picked it offered that
+      // one name and you had to delete it first (beta tester, 18 Dec). Clicking the box now empties it for the moment,
+      // with the old name shown faintly: every name is offered, and leaving without picking puts the old one back.
+      const open = () => { if (t.dataset.was != null || !t.value) return; t.dataset.was = t.value; t.placeholder = t.value; t.value = ''; };
+      const shut = () => { if (t.dataset.was == null) return; if (!t.value && !t.dataset.cleared) { t.value = t.dataset.was; } t.placeholder = 'POV'; delete t.dataset.was; delete t.dataset.cleared; findNode(t.closest('.ol-row').dataset.id).node.pov = t.value; scheduleMeta(); };
+      t.addEventListener('mousedown', open); t.addEventListener('focus', open); t.addEventListener('blur', shut);
+      // Backspace or Delete in the emptied box means "no POV"
+      t.addEventListener('keydown', e => { if ((e.key === 'Backspace' || e.key === 'Delete') && !t.value && t.dataset.was != null) t.dataset.cleared = '1'; else if (e.key === 'Escape' && t.dataset.was != null) { t.value = ''; delete t.dataset.cleared; t.blur(); } });
+    });
+    $$('.ol-plot', ov).forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }; requestAnimationFrame(fit);
+      t.oninput = () => { const n = findNode(t.closest('.ol-row').dataset.id).node; n.plot = n.plot || {}; if (t.value.trim()) n.plot[t.dataset.plot] = t.value; else delete n.plot[t.dataset.plot]; t.parentNode.classList.toggle('on', !!t.value.trim()); fit(); scheduleMeta(); };
+      t.onchange = () => { const sc = $('.ol-scroll', ov), x = sc ? sc.scrollLeft : 0; renderOutline(); const s2 = $('.ol-scroll', ov); if (s2) s2.scrollLeft = x; }; });
+    const PLOT_COLOURS = ['#d39b2a', '#c0392b', '#7a5cc7', '#3f9a5a', '#4a7fd0', '#13a1a1', '#c2577a', '#6b6b6b'];
+    $('#ol-add-plot', ov).onclick = async () => { const name = await promptText('New plot thread', 'What is it? (for example “Humans in danger”)', ''); if (!name) return; S.project.plots = [...(S.project.plots || []), { id: uid(), name: name.trim().slice(0, 60), c: PLOT_COLOURS[(S.project.plots || []).length % PLOT_COLOURS.length] }]; scheduleMeta(); renderOutline(); const sc = $('.ol-scroll', ov); if (sc) sc.scrollLeft = sc.scrollWidth; };
+    $$('.ol-plot-name', ov).forEach(b => b.onclick = e => { const p = (S.project.plots || []).find(x => x.id === b.dataset.plot); if (!p) return; const r = b.getBoundingClientRect();
+      showMenu(r.left, r.bottom, [
+        { label: 'Rename…', action: async () => { const t = await promptText('Rename plot thread', 'Name', p.name); if (t) { p.name = t.trim().slice(0, 60); scheduleMeta(); renderOutline(); } } },
+        { label: 'Next colour', action: () => { p.c = PLOT_COLOURS[(PLOT_COLOURS.indexOf(p.c) + 1) % PLOT_COLOURS.length]; scheduleMeta(); renderOutline(); } },
+        { label: 'Move left', action: () => { const a = S.project.plots, i = a.indexOf(p); if (i > 0) { a.splice(i, 1); a.splice(i - 1, 0, p); scheduleMeta(); renderOutline(); } } },
+        { label: 'Move right', action: () => { const a = S.project.plots, i = a.indexOf(p); if (i < a.length - 1) { a.splice(i, 1); a.splice(i + 1, 0, p); scheduleMeta(); renderOutline(); } } },
+        { sep: true },
+        { label: 'Remove…', danger: true, action: async () => { const used = rows.filter(r => ((r.n.plot || {})[p.id] || '').trim()).length; if (!await confirmBox('Remove this plot thread?', `“${esc(p.name)}” and its ${used} note${used === 1 ? '' : 's'} will be removed from the outline.`, 'Remove', true)) return; const keep = JSON.stringify(S.project.plots), notes = rows.map(r => [r.n, (r.n.plot || {})[p.id]]);
+          S.project.plots = S.project.plots.filter(x => x !== p); rows.forEach(r => { if (r.n.plot) delete r.n.plot[p.id]; }); scheduleMeta(); renderOutline();
+          toastAction('Plot thread removed.', 'Undo', () => { S.project.plots = JSON.parse(keep); notes.forEach(([n, v]) => { if (v != null) { n.plot = n.plot || {}; n.plot[p.id] = v; } }); scheduleMeta(); renderOutline(); }, 8000); } }
+      ]); });
     $$('.ol-status', ov).forEach(sel => sel.onchange = () => { findNode(sel.closest('.ol-row').dataset.id).node.status = sel.value; scheduleMeta(); renderBinder(); renderOutline(); });
     $('#ol-edit-status', ov).onclick = editStatuses;
     $$('.ol-open', ov).forEach(b => b.onclick = () => { const n = findNode(b.closest('.ol-row').dataset.id).node; if (n.type === 'doc') { setView('write'); openDoc(n.id); } else { n.open = true; S.selectedId = n.id; renderBinder(); } });

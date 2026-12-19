@@ -54,7 +54,7 @@ window.UnwipHelp = (function () {
     ['Writing', 'Snapshots', 'Saves a copy of a chapter before a big rewrite, so you can compare or go back.', 'Ctrl+Shift+S, or Side panel › Snapshots'],
     ['Writing', 'Small toolbar', 'On an iPad or a narrow window, tools that don’t fit move into the ⋯ menu at the end of the toolbar, and come back when there’s room.', 'Toolbar'],
 
-    ['Planning', 'Outline', 'Your book as a table: titles, synopses, status and word counts. Edit them right there.', 'Detail level'],
+    ['Planning', 'Outline', 'Your book as a table: titles, synopses, status and word counts. Edit them right there. + Plot thread adds a column for something you want woven through the book: note what it does in each chapter, and its heading says how long it has been quiet. Find (Ctrl+F) looks in the Outline while you are in it.', 'Detail level'],
     ['Planning', 'Corkboard', 'Index cards for your chapters and scenes. Drag to rearrange; double-click to open.', 'Detail level'],
     ['Planning', 'Moodboard', 'Pictures and notes for the look and feel of your book.', 'Detail level'],
     ['Planning', 'Timeline', 'Key events in story days or calendar dates, linked to chapters and characters. Filter to follow one character.', 'Detail level'],

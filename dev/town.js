@@ -17,13 +17,14 @@ window.UnwipTownFactory = function (M) {
     ['area', ICON('<path d="M4 8 L10 4 L20 7 L18 18 L7 19 Z" fill="#b9c48a"/>'), 'Area: paint a park, market square, fields or a graveyard with the brush (or switch to “Draw around”)'],
     ['landmark', '🏰', 'Landmark: castle, temple, tower, gate, well, market stalls, statue or bridge. Pick one above, then click'],
     ['mark', ICON('<path d="M12 3 20 12 12 21 4 12z" fill="#ffd36b"/><circle cx="12" cy="12" r="2.5" fill="#3a3a3a" stroke="none"/>'), 'Markers: waypoint, quest, dungeon, safe zone, boss, shop, respawn. Pick one above, then click'],
+    ['smudge', M.SMUDGE_ICON, M.SMUDGE_TIP],
     ['fog', ICON('<path d="M3 10c3-3 6-3 9 0s6 3 9 0M3 15c3-3 6-3 9 0s6 3 9 0" stroke-width="2.2"/>'), 'Fog of war: cover what hasn’t been explored yet, or reveal it again. Brush size below'],
     ['frame', ICON('<rect x="3" y="5" width="18" height="14"/><rect x="6" y="8" width="12" height="8" stroke-width="1"/>'), 'Frame: drag out a box for your map edge, an inset or a title box'],
     ['pin', '📍', 'Pin: mark a place. You can link it to a Places sheet'],
     ['label', '🔤', 'Label: name a district, street, river or place']
   ];
   const OPTS = {
-    street: { key: 'streetW', def: 'street', items: [['alley', 'Alley'], ['street', 'Street'], ['main', 'Main road']] },
+    street: { key: 'streetW', def: 'street', items: [['path', 'Footpath'], ['alley', 'Alley'], ['street', 'Street'], ['main', 'Main road']] },
     building: { key: 'density', def: 'normal', label: 'Block fill', items: [['sparse', 'Sparse'], ['normal', 'Normal'], ['dense', 'Dense']], hint: 'Drag for one building · click inside streets to fill the block' },
     area: { key: 'areaK', def: 'park', items: [['park', 'Park'], ['market', 'Market square'], ['field', 'Fields'], ['grave', 'Graveyard']],
       more: { key: 'areaMode', def: 'paint', items: [['paint', 'Paint'], ['around', 'Draw around']] } },
@@ -32,7 +33,7 @@ window.UnwipTownFactory = function (M) {
     water: { key: 'waterOn', def: 'paint', items: [['paint', 'Paint water'], ['dry', 'Rub out water']] }
   };
   const opt = {}; for (const [t, o] of Object.entries(OPTS)) { opt[o.key] = o.def; if (o.more) opt[o.more.key] = o.more.def; }
-  const WIDTH = { alley: 8, street: 14, main: 24 };
+  const WIDTH = { path: 6, alley: 8, street: 14, main: 24 };   // path: a dotted footpath, no kerb line
   const COL = {
     parchment: { ground: '#efe2c4', street: '#e2cfa6', bld: '#b98a5e', bld2: '#9c6b45', park: '#b9c48a', field: '#dccd95', plaza: '#e9dcbc', grave: '#c9caa6', wall: '#5a4632', water: '#a9bcb8' },
     atlas: { ground: '#ece7d6', street: '#fbf8f1', bld: '#c98f6d', bld2: '#a96d4e', park: '#a8cf8e', field: '#e5dca2', plaza: '#f3eee2', grave: '#c4d1b0', wall: '#4b4b4b', water: '#a9cfe0' },
@@ -101,7 +102,12 @@ window.UnwipTownFactory = function (M) {
     else { poly(g, a.pts); g.fillStyle = col; g.fill(); g.clip(); }
     const b = bbox(a.pts), r = M.rng(i * 97 + 5 + Math.round(b.x));
     g.strokeStyle = P.ink; g.fillStyle = P.ink; g.lineWidth = 1;
-    if (a.k === 'park') { g.globalAlpha = 0.9; for (let k = 0; k < b.w * b.h / 500; k++) { const x = b.x + r() * b.w, y = b.y + r() * b.h, s = 4 + r() * 4; g.beginPath(); g.arc(x, y, s, 0, 7); g.fillStyle = M.shade(c.park, -0.18); g.fill(); g.stroke(); } }
+    if (a.k === 'park') {   // trees that touch read as one clump: all the outlines, then all the green, then a short stroke each
+      g.globalAlpha = 0.9; const tr = []; for (let k = 0; k < b.w * b.h / 500; k++) tr.push([b.x + r() * b.w, b.y + r() * b.h, 4 + r() * 4]);
+      g.lineWidth = 2.4; for (const [x, y, s] of tr) { g.beginPath(); g.arc(x, y, s, 0, 7); g.stroke(); }
+      g.fillStyle = M.shade(c.park, -0.18); for (const [x, y, s] of tr) { g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); }
+      g.lineWidth = 0.9; g.globalAlpha = 0.4; for (const [x, y, s] of tr) { g.beginPath(); g.arc(x, y, s * 0.55, -0.9, 0.9); g.stroke(); }
+    }
     else if (a.k === 'field') { g.globalAlpha = 0.35; const ang = (r() - 0.5) * 1.2; g.translate(b.x + b.w / 2, b.y + b.h / 2); g.rotate(ang); const R = Math.hypot(b.w, b.h); for (let y = -R; y < R; y += 7) { g.beginPath(); g.moveTo(-R, y); g.lineTo(R, y); g.stroke(); } }
     else if (a.k === 'grave') { g.globalAlpha = 0.6; for (let y = b.y + 8; y < b.y + b.h; y += 12) for (let x = b.x + 8; x < b.x + b.w; x += 12) { g.beginPath(); g.moveTo(x, y - 3); g.lineTo(x, y + 3); g.moveTo(x - 2, y - 1); g.lineTo(x + 2, y - 1); g.stroke(); } }
     else if (a.k === 'market') { g.globalAlpha = 0.25; for (let k = 0; k < b.w * b.h / 120; k++) g.fillRect(b.x + r() * b.w, b.y + r() * b.h, 1.5, 1.5); }
@@ -125,22 +131,75 @@ window.UnwipTownFactory = function (M) {
   function drawStreets(g, P, list) {
     const c = C(P);
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const s of list) { g.strokeStyle = P.ink; g.globalAlpha = 0.75; g.lineWidth = WIDTH[s.w || 'street'] + 3; line(g, s.pts); g.stroke(); }
+    for (const s of list) { if (s.w === 'path') continue; g.strokeStyle = P.ink; g.globalAlpha = 0.75; g.lineWidth = WIDTH[s.w || 'street'] + 3; line(g, s.pts); g.stroke(); }
     g.globalAlpha = 1;
     for (const s of list) { g.strokeStyle = c.street; g.lineWidth = WIDTH[s.w || 'street']; line(g, s.pts); g.stroke(); }
+    g.strokeStyle = P.ink; g.globalAlpha = 0.55; g.lineWidth = 1.5; g.setLineDash([0.1, 4]);   // footpaths: a dotted edge each side
+    for (const s of list) if (s.w === 'path') for (const off of [-3, 3]) { const q = s.pts.map((p0, n) => { const a = s.pts[Math.max(0, n - 1)], z = s.pts[Math.min(s.pts.length - 1, n + 1)], dx = z[0] - a[0], dy = z[1] - a[1], l = Math.hypot(dx, dy) || 1; return [p0[0] - dy / l * off, p0[1] + dx / l * off]; }); line(g, q); g.stroke(); }
+    g.setLineDash([]);
     g.restore();
+  }
+  // Buildings are drawn as roofs seen from above (owner, 19 Dec): a ridge along the long side, the side away from the
+  // light toned and lined, a hipped roof on big ones and now and then a chimney. An L, T or other square-cornered
+  // shape is roofed as the rectangles it is made of (a house with a wing). Any other shape keeps the plain outline.
+  // The same building always draws the same way (it goes by its number, not by chance).
+  function roofParts(pts) {
+    if (pts.length === 4) return [pts];
+    if (pts.length < 6 || pts.length > 12 || pts.length % 2) return null;
+    const a = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]), c = Math.cos(-a), s = Math.sin(-a);
+    const L = pts.map(([x, y]) => [x * c - y * s, x * s + y * c]), n = L.length;
+    for (let i = 0; i < n; i++) { const p = L[i], q = L[(i + 1) % n]; if (Math.abs(p[0] - q[0]) > 1.2 && Math.abs(p[1] - q[1]) > 1.2) return null; }   // not square-cornered
+    const slabs = ax => {   // cut into strips across one direction, joining strips of the same width
+      const o = 1 - ax, cuts = [...new Set(L.map(p => Math.round(p[ax] * 2) / 2))].sort((x, y) => x - y), out = [];
+      for (let k = 0; k < cuts.length - 1; k++) {
+        if (cuts[k + 1] - cuts[k] < 1.5) continue;
+        const m = (cuts[k] + cuts[k + 1]) / 2, hits = [];
+        for (let i = 0; i < n; i++) { const p = L[i], q = L[(i + 1) % n]; if (Math.abs(p[o] - q[o]) <= 1.2 && Math.min(p[ax], q[ax]) < m && Math.max(p[ax], q[ax]) > m) hits.push((p[o] + q[o]) / 2); }
+        hits.sort((x, y) => x - y); if (hits.length !== 2) return null;
+        const last = out[out.length - 1];
+        if (last && Math.abs(last[1] - cuts[k]) < 1.5 && Math.abs(last[2] - hits[0]) < 1.2 && Math.abs(last[3] - hits[1]) < 1.2) last[1] = cuts[k + 1]; else out.push([cuts[k], cuts[k + 1], hits[0], hits[1]]);
+      }
+      return out.map(([a0, a1, b0, b1]) => (ax ? [[b0, a0], [b1, a0], [b1, a1], [b0, a1]] : [[a0, b0], [a1, b0], [a1, b1], [a0, b1]]));
+    };
+    const A = slabs(0), B = slabs(1), best = !A ? B : !B ? A : B.length < A.length ? B : A;
+    if (!best || !best.length || best.length > 4) return null;
+    const c2 = Math.cos(a), s2 = Math.sin(a), area = r => Math.abs((r[1][0] - r[0][0]) * (r[2][1] - r[1][1]));
+    return best.sort((x, y) => area(y) - area(x)).map(r => r.map(([x, y]) => [x * c2 - y * s2, x * s2 + y * c2]));
+  }
+  function roof(g, pts, P, i, base, ink, big, chimney) {
+    const c = C(P); let [p0, p1, p2, p3] = pts;
+    if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < Math.hypot(p3[0] - p0[0], p3[1] - p0[1])) [p0, p1, p2, p3] = [p1, p2, p3, p0];   // p0→p1 is a long side
+    const mid = (a, q, t = 0.5) => [a[0] + (q[0] - a[0]) * t, a[1] + (q[1] - a[1]) * t];
+    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), dep = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+    if (dep <= 7) return;
+    const hip = (big || i % 5 === 2) && len > dep * 1.25, inset = hip ? Math.min(0.5, dep * 0.5 / len) : 0;
+    const e0 = mid(p0, p3), e1 = mid(p1, p2), r0 = mid(e0, e1, inset), r1b = mid(e1, e0, inset);
+    // the long side facing down and to the right is in shade
+    const nx = (p3[0] - p0[0]) / (dep || 1), ny = (p3[1] - p0[1]) / (dep || 1), dark = nx * 0.6 + ny * 0.8 > 0 ? [p3, p2, r1b, r0] : [p0, p1, r1b, r0];
+    poly(g, [p0, p1, p2, p3]); g.fillStyle = base; g.fill();
+    poly(g, dark); g.fillStyle = ink ? 'rgba(0,0,0,.1)' : M.shade(base, -0.14); g.fill();
+    // roof lines down the shaded side
+    g.save(); poly(g, dark); g.clip(); g.strokeStyle = P.ink; g.globalAlpha = 0.28; g.lineWidth = 0.7; g.beginPath();
+    for (let t = 5; t < len; t += 5) { const a = mid(dark[0], dark[1], t / len), q = mid(r0, r1b, hip ? Math.max(0, Math.min(1, (t / len - inset) / (1 - 2 * inset || 1))) : t / len); g.moveTo(a[0], a[1]); g.lineTo(q[0], q[1]); }
+    g.stroke(); g.restore();
+    g.strokeStyle = P.ink; g.lineWidth = 1; g.globalAlpha = 0.75; g.beginPath(); g.moveTo(r0[0], r0[1]); g.lineTo(r1b[0], r1b[1]);
+    if (hip) for (const [r, q1, q2] of [[r0, p0, p3], [r1b, p1, p2]]) { g.moveTo(q1[0], q1[1]); g.lineTo(r[0], r[1]); g.lineTo(q2[0], q2[1]); }
+    g.stroke(); g.globalAlpha = 1;
+    if (chimney && i % 3 === 0 && dep > 12 && len > 16) { // a chimney by the ridge
+      const at = mid(r0, r1b, 0.28 + (i % 4) * 0.14), ux = (p1[0] - p0[0]) / len, uy = (p1[1] - p0[1]) / len, k = 2.1;
+      const sq = [[-k, -k], [k, -k], [k, k], [-k, k]].map(([u, v]) => [at[0] + ux * u + nx * (v - 2.6), at[1] + uy * u + ny * (v - 2.6)]);
+      poly(g, sq); g.fillStyle = c.wall || base; g.fill(); g.strokeStyle = P.ink; g.lineWidth = 0.9; g.stroke();
+    }
   }
   function drawBuilding(g, b, P, i) {
     const c = C(P), ink = Object.keys(M.STYLES).find(k => M.STYLES[k] === P) === 'ink';
-    g.save();
-    if (!ink) { g.globalAlpha = 0.22; g.fillStyle = '#000'; poly(g, b.pts.map(([x, y]) => [x + 2.2, y + 2.2])); g.fill(); g.globalAlpha = 1; }
-    poly(g, b.pts); g.fillStyle = b.big ? c.bld2 : M.shade(c.bld, ((i * 37) % 9 - 4) * 0.02); g.fill();
-    g.strokeStyle = P.ink; g.lineWidth = 1.1; g.stroke();
-    if (ink || b.big) { // a roof ridge line
-      const [p0, p1, p2, p3] = b.pts, long = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
-      const m = (a, b2) => [(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2], [a1, a2] = long ? [m(p0, p3), m(p1, p2)] : [m(p0, p1), m(p3, p2)];
-      g.globalAlpha = 0.5; g.beginPath(); g.moveTo(a1[0], a1[1]); g.lineTo(a2[0], a2[1]); g.stroke();
-    }
+    const base = b.big ? c.bld2 : M.shade(c.bld, ((i * 37) % 9 - 4) * 0.02);
+    g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+    if (!ink) { g.globalAlpha = 0.24; g.fillStyle = '#000'; poly(g, b.pts.map(([x, y]) => [x + 3, y + 3.4])); g.fill(); g.globalAlpha = 1; }
+    poly(g, b.pts); g.fillStyle = base; g.fill();
+    const parts = roofParts(b.pts);
+    if (parts) { g.save(); poly(g, b.pts); g.clip(); parts.slice().reverse().forEach((r, n) => roof(g, r, P, i, base, ink, b.big, n === parts.length - 1)); g.restore(); }
+    poly(g, b.pts); g.strokeStyle = P.ink; g.lineWidth = 1.5; g.stroke();
     g.restore();
   }
   function wallTowers(pts) {
@@ -203,8 +262,18 @@ window.UnwipTownFactory = function (M) {
     else if (k === 'temple') { box(-9, -24, 18, 48, c.bld2); box(-22, -8, 44, 16, c.bld2); g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fillStyle = c.plaza; g.fill(); g.stroke(); }
     else if (k === 'tower') { g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fillStyle = c.wall; g.fill(); g.stroke(); g.beginPath(); g.arc(0, 0, 5, 0, 7); g.stroke(); }
     else if (k === 'gate') { box(-18, -7, 12, 14, c.wall); box(6, -7, 12, 14, c.wall); g.beginPath(); g.moveTo(-6, -7); g.lineTo(6, -7); g.moveTo(-6, 7); g.lineTo(6, 7); g.stroke(); }
-    else if (k === 'well') { g.beginPath(); g.arc(0, 0, 6, 0, 7); g.fillStyle = c.water; g.fill(); g.lineWidth = 2.2; g.stroke(); }
-    else if (k === 'stalls') { const r = M.rng(Math.round(s.x * 7 + s.y)); for (let n = 0; n < 7; n++) { const x = (r() - 0.5) * 50, y = (r() - 0.5) * 34; g.save(); g.translate(x, y); g.rotate((r() - 0.5) * 0.6); box(-5, -4, 10, 8, n % 2 ? c.bld : c.field); g.restore(); } }
+    else if (k === 'well') { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fillStyle = c.wall; g.fill(); g.stroke(); g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fillStyle = c.water; g.fill(); g.lineWidth = 1.1; g.stroke(); g.beginPath(); for (let n = 0; n < 8; n++) { const a = n * Math.PI / 4; g.moveTo(Math.cos(a) * 4, Math.sin(a) * 4); g.lineTo(Math.cos(a) * 7, Math.sin(a) * 7); } g.stroke(); }
+    else if (k === 'stalls') {   // market stalls: striped awnings with a counter along the front
+      const r = M.rng(Math.round(s.x * 7 + s.y));
+      for (let n = 0; n < 7; n++) {
+        const x = (r() - 0.5) * 50, y = (r() - 0.5) * 34; g.save(); g.translate(x, y); g.rotate((r() - 0.5) * 0.6);
+        g.globalAlpha = 0.2; g.fillStyle = '#000'; g.fillRect(-4.5, -3, 12, 9); g.globalAlpha = 1;
+        const a = n % 2 ? c.bld : c.field, b2 = c.plaza; g.lineWidth = 1.1;
+        for (let q = 0; q < 4; q++) { g.fillStyle = q % 2 ? b2 : a; g.fillRect(-6 + q * 3, -4.5, 3, 7); }
+        g.strokeRect(-6, -4.5, 12, 7); g.fillStyle = c.wall; g.fillRect(-6, 2.5, 12, 2.2); g.strokeRect(-6, 2.5, 12, 2.2);
+        g.restore();
+      }
+    }
     else if (k === 'statue') { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fillStyle = c.plaza; g.fill(); g.stroke(); g.fillStyle = P.ink; g.beginPath(); for (let n = 0; n < 10; n++) { const a = n * Math.PI / 5 - Math.PI / 2, rr = n % 2 ? 2 : 4.5; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.fill(); }
     else if (k === 'bridge') { const L = s.len || 60; g.fillStyle = c.street; g.fillRect(-L / 2, -8, L, 16); g.beginPath(); g.moveTo(-L / 2, -8); g.lineTo(L / 2, -8); g.moveTo(-L / 2, 8); g.lineTo(L / 2, 8); g.lineWidth = 2.2; g.stroke(); }
     g.restore();
@@ -405,7 +474,15 @@ window.UnwipTownFactory = function (M) {
       const w2 = wid / 2 + pad, d2 = dep / 2 + Math.min(pad, 1.5);
       for (let u = -w2; u <= w2; u += 0.5) for (let v = -d2; v <= d2; v += 0.5) { const px = Math.round(x + u * ca - v * sa), py = Math.round(y + u * sa + v * ca); if (px >= 0 && py >= 0 && px < GW && py < GH) occ[py * GW + px] = 1; }
       if (r() > cfg.keep) return true;
-      S2.buildings.push({ pts: rect(x * GS, y * GS, wid * GS, dep * GS, ang), big: wid * dep * GS * GS > 900 && r() < 0.3 });
+      const bw = wid * GS, bh = dep * GS; let pts = rect(x * GS, y * GS, bw, bh, ang);
+      if (bw >= 20 && bh >= 15 && r() < 0.3) {   // a house with a wing: an L or a T, cut out of the same plot (owner, 19 Dec)
+        const cw = bw * (0.3 + r() * 0.2), ch = bh * (0.35 + r() * 0.15), fx = r() < 0.5 ? -1 : 1, fy = r() < 0.5 ? -1 : 1, W2 = bw / 2, H2 = bh / 2;
+        const L = r() < 0.7 ? [[-W2, -H2], [W2 - cw, -H2], [W2 - cw, -H2 + ch], [W2, -H2 + ch], [W2, H2], [-W2, H2]]
+          : [[-W2 + cw * 0.8, -H2], [W2 - cw * 0.8, -H2], [W2 - cw * 0.8, -H2 + ch], [W2, -H2 + ch], [W2, H2], [-W2, H2], [-W2, -H2 + ch], [-W2 + cw * 0.8, -H2 + ch]];
+        const flip = fx * fy < 0, loc = (flip ? L.slice().reverse() : L).map(([u, v]) => [u * fx, v * fy]);
+        pts = loc.map(([u, v]) => [r1(x * GS + u * ca - v * sa), r1(y * GS + u * sa + v * ca)]);
+      }
+      S2.buildings.push({ pts, big: wid * dep * GS * GS > 900 && r() < 0.3 });
       added++; return true;
     };
     const shuffled = list => { for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; } return list; };

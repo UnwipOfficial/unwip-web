@@ -26,9 +26,11 @@
     open(item, main, ctx) {
       it = item; it.data = Object.assign(blank(), it.data || {});
       main.innerHTML = `<div class="bp-page"><p class="hint bp-lead">A character of your world, not in a book yet. When you want them in one, use <b>Add to book…</b> at the top: there they get a character sheet and a place in the Story Bible.</p>
+        <p class="bp-gearrow"><button type="button" class="btn small" id="bp-gear" title="The sheet with the figure: gear slot by slot, stats, inventory and skills, chapter by chapter. It opens in the book this character is in">Gear and stats…</button></p>
         ${U.sheetChoices ? `<div class="bp-sheetbar"><label>Sheet <select id="bp-start"><option value="">Start from…</option>${U.sheetChoices('characters').map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></label><button type="button" class="btn small ghost" id="bp-savesheet">Save as my sheet…</button></div>` : ''}
         <div class="bp-sheet" contenteditable="true" spellcheck="true">${it.data.html || '<p><br></p>'}</div></div>`;
       box = $('.bp-sheet', main);
+      { const gb = $('#bp-gear', main); if (gb) gb.onclick = () => window.UnwipBuild.gearFor(it); }
       box.oninput = () => { it.data.html = box.innerHTML; ctx.changed(); };
       // Start from a ready-made sheet or one of yours, and save this page's layout as one of yours (owner, 18 Dec)
       const st = $('#bp-start', main);

@@ -176,24 +176,57 @@ window.UnwipLinks = (function () {
     const W = 720, H = Math.min(520, 300 + nodes.length * 12);
     const P = layout(nodes, ls, W, H), at = new Map(nodes.map((x, i) => [x.id, i]));
     const body = document.createElement('div'); body.className = 'slw';
-    const draw = (hi) => {
-      const ring = hi || focus;
-      const near = hi ? new Set(ls.filter(l => l.a === hi || l.b === hi).flatMap(l => [l.a, l.b])) : null;
-      const pairs = new Map();
-      body.querySelector('svg').innerHTML = ls.map(l => {
-        const a = P[at.get(l.a)], b = P[at.get(l.b)], key = [l.a, l.b].sort().join(), nth = pairs.get(key) || 0; pairs.set(key, nth + 1);
-        const dim = near && !(l.a === hi || l.b === hi), off = nth * 14, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + off;
-        return `<g class="slw-e ${dim ? 'dim' : ''}"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/><text x="${mx}" y="${my - 4}">${esc(l.f)}${l.r && l.r !== l.f ? ' →' : ''}</text></g>`;
-      }).join('') + nodes.map((x, i) => { const p = P[i], dim = near && !near.has(x.id); return `<g class="slw-n ${dim ? 'dim' : ''} ${x.id === ring ? 'hi' : ''}" data-id="${esc(x.id)}" transform="translate(${p.x},${p.y})"><circle r="7" fill="${x.c}"/><text y="-12">${esc(x.title)}</text></g>`; }).join('');
-      body.querySelectorAll('.slw-n').forEach(g => {
-        g.onmouseenter = () => draw(g.dataset.id); g.onmouseleave = () => draw(null);
-        g.onclick = () => { const b = body.closest('.modal-back'); const c = b && b.querySelector('.m-foot button'); if (c) c.click(); U.setView('write'); U.openDoc(g.dataset.id); };
-      });
+    // The picture is built once; after that only places and highlights change. That lets it move (owner, 19 Dec):
+    // with "Let it move" ticked the dots drift, push each other apart, pull on their lines and can be dragged about.
+    const idx = i => P[at.get(i)];
+    let E = [], N = [], hot = null, held = null, moved = false, live = false, raf = 0;
+    try { live = localStorage.getItem('unwip-web-live') === '1'; } catch (e) {}
+    const place = () => {
+      for (const e of E) { const a = idx(e.l.a), b = idx(e.l.b); e.line.setAttribute('x1', a.x); e.line.setAttribute('y1', a.y); e.line.setAttribute('x2', b.x); e.line.setAttribute('y2', b.y); e.text.setAttribute('x', (a.x + b.x) / 2); e.text.setAttribute('y', (a.y + b.y) / 2 + e.off - 4); }
+      N.forEach((g, i) => g.setAttribute('transform', `translate(${P[i].x.toFixed(1)},${P[i].y.toFixed(1)})`));
     };
-    body.innerHTML = `<div class="slw-key">${roots.map((r, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(r.title)}</span>`).join('')}</div>
+    const mark = (hi) => {
+      hot = hi; const ring = hi || focus, near = hi ? new Set(ls.filter(l => l.a === hi || l.b === hi).flatMap(l => [l.a, l.b])) : null;
+      for (const e of E) e.g.classList.toggle('dim', !!near && !(e.l.a === hi || e.l.b === hi));
+      N.forEach((g, i) => { g.classList.toggle('dim', !!near && !near.has(nodes[i].id)); g.classList.toggle('hi', nodes[i].id === ring); });
+    };
+    const draw = () => {
+      const svg = body.querySelector('svg'), pairs = new Map();
+      svg.innerHTML = ls.map(l => `<g class="slw-e"><line/><text>${esc(l.f)}${l.r && l.r !== l.f ? ' →' : ''}</text></g>`).join('') + nodes.map(x => `<g class="slw-n" data-id="${esc(x.id)}"><circle r="7" fill="${x.c}"/><text y="-12">${esc(x.title)}</text></g>`).join('');
+      E = [...svg.querySelectorAll('.slw-e')].map((g, i) => { const l = ls[i], key = [l.a, l.b].sort().join(), nth = pairs.get(key) || 0; pairs.set(key, nth + 1); return { g, l, off: nth * 14, line: g.querySelector('line'), text: g.querySelector('text') }; });
+      N = [...svg.querySelectorAll('.slw-n')];
+      const pt = ev => { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height]; };
+      N.forEach((g, i) => {
+        g.onmouseenter = () => { if (held == null) mark(g.dataset.id); }; g.onmouseleave = () => { if (held == null) mark(null); };
+        g.onpointerdown = ev => { if (!live) return; held = i; moved = false; g.setPointerCapture(ev.pointerId); ev.preventDefault(); };
+        g.onpointermove = ev => { if (held !== i) return; const [x, y] = pt(ev); if (Math.hypot(x - P[i].x, y - P[i].y) > 3) moved = true; P[i].x = Math.max(20, Math.min(W - 20, x)); P[i].y = Math.max(24, Math.min(H - 12, y)); P[i].vx = P[i].vy = 0; };
+        g.onpointerup = g.onpointercancel = () => { if (held === i) held = null; };
+        g.onclick = () => { if (moved) { moved = false; return; } const b = body.closest('.modal-back'); const c = b && b.querySelector('.m-foot button'); if (c) c.click(); U.setView('write'); U.openDoc(g.dataset.id); };
+      });
+      place(); mark(null);
+    };
+    // one step of the moving web: dots push apart, lines pull to a comfortable length, everything leans to the middle,
+    // and a slow drift keeps it from ever sitting quite still
+    const k = Math.sqrt(W * H / Math.max(nodes.length, 1)) * 0.6;
+    const tick = (t) => {
+      if (!body.isConnected || !live) { raf = 0; return; }
+      const n = P.length;
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { let dx = P[i].x - P[j].x, dy = P[i].y - P[j].y, d = Math.hypot(dx, dy) || 0.01; const f = Math.min(2.5, k * k / d / d * 0.06); P[i].vx += dx / d * f; P[i].vy += dy / d * f; P[j].vx -= dx / d * f; P[j].vy -= dy / d * f; }
+      for (const l of ls) { const a = idx(l.a), b = idx(l.b), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01, f = (d - k) / d * 0.012; a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f; }
+      P.forEach((p, i) => {
+        if (i === held) return;
+        p.vx += (W / 2 - p.x) * 0.0012 + Math.cos(t / 1700 + i * 2.1) * 0.012; p.vy += (H / 2 - p.y) * 0.0016 + Math.sin(t / 2100 + i * 1.3) * 0.012;
+        p.vx *= 0.9; p.vy *= 0.9; p.x = Math.max(20, Math.min(W - 20, p.x + p.vx)); p.y = Math.max(24, Math.min(H - 12, p.y + p.vy));
+      });
+      place(); raf = requestAnimationFrame(tick);
+    };
+    const setLive = on => { live = on; try { localStorage.setItem('unwip-web-live', on ? '1' : '0'); } catch (e) {} body.classList.toggle('live', on); const h = body.querySelector('.slw-how'); if (h) h.textContent = on ? 'Drag a name to move it; the rest follow. Hover one to see just its connections. Click one to open its sheet. Arrows mean the words read from that end, like “parent of →”.' : 'Hover a name to see just its connections. Click one to open its sheet. Arrows mean the words read from that end, like “parent of →”.'; if (on && !raf) raf = requestAnimationFrame(tick); };
+    body.innerHTML = `<div class="slw-top"><div class="slw-key">${roots.map((r, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(r.title)}</span>`).join('')}</div><label class="slw-live"><input type="checkbox" id="slw-live"> Let it move</label></div>
       <div class="slw-wrap"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="How your characters, places and items connect"></svg></div>
-      <p class="sb-hint">Hover a name to see just its connections. Click one to open its sheet. Arrows mean the words read from that end, like “parent of →”.</p>`;
-    draw(null);
+      <p class="sb-hint slw-how"></p>`;
+    draw();
+    const box = body.querySelector('#slw-live'); box.checked = live; box.onchange = () => setLive(box.checked);
+    setLive(live);
     await U.modal({ title: 'Connections', body, wide: true, buttons: [{ label: 'Done', value: true, kind: 'primary' }] });
   }
 

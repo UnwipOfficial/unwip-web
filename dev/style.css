@@ -575,7 +575,16 @@ body.detailed .doc-synopsis { display: block; }
 .ol-status-bar { display: flex; width: 260px; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; }
 .ol-status-bar i { background: var(--st); }
 .ol-table { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.ol-row { display: grid; grid-template-columns: 34px minmax(160px, 1.1fr) minmax(220px, 2.4fr) 120px 120px 70px; gap: 10px; align-items: start; padding: 8px 12px; border-top: 1px solid var(--line); }
+.ol-row { display: grid; grid-template-columns: var(--ol-cols, 34px minmax(160px, 1.1fr) minmax(220px, 2.4fr) 120px 120px 70px); gap: 10px; align-items: start; padding: 8px 12px; border-top: 1px solid var(--line); }
+.ol-scroll { overflow-x: auto; }
+.ol-plot-h { display: flex; flex-direction: column; gap: 1px; border-left: 3px solid var(--pc); padding-left: 8px; text-transform: none; letter-spacing: 0; }
+.ol-plot-name { font: 600 13px var(--ui); color: var(--text); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; } .ol-plot-name:hover { text-decoration: underline; }
+.ol-plot-h small { font-size: 11px; font-weight: 400; color: var(--muted); } .ol-plot-h small.warn { color: #b4611a; font-weight: 600; }
+.ol-plot-c { border-left: 3px solid color-mix(in srgb, var(--pc) 25%, transparent); padding-left: 6px; align-self: stretch; }
+.ol-plot-c.on { border-left-color: var(--pc); background: color-mix(in srgb, var(--pc) 10%, transparent); border-radius: 0 6px 6px 0; }
+.ol-plot { width: 100%; border: 0; background: transparent; resize: none; font: inherit; font-size: 13px; color: var(--text); padding: 2px 0; overflow: hidden; }
+.ol-plot:focus { outline: 1px solid var(--accent); border-radius: 4px; }
+.ol-plot-add { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 0; font-size: 13px; color: var(--muted); }
 .ol-th { border-top: 0; background: var(--panel); font-size: 11.5px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); align-items: center; }
 .ol-row.folder { background: var(--bg); }
 .ol-row.folder .ol-open { font-weight: 700; }
@@ -782,6 +791,9 @@ body.in-mood .editor-wrap { overflow: hidden; }
 .tl-lane-label { position: absolute; left: 0; top: 0; bottom: 0; width: 140px; padding: 12px; font-weight: 600; font-size: 13px; background: var(--bg); border-right: 1px solid var(--line); z-index: 1; }
 .tl-track { position: relative; height: 100%; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-repeat: repeat-x; opacity: 1; }
 .tl-ev { position: absolute; height: 48px; background: var(--bg); border: 1px solid var(--line); border-left: 5px solid var(--ev); border-radius: 7px; padding: 5px 9px; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+.tl-ev.tight { overflow: visible; padding: 5px 0 5px 6px; } .tl-ev.tight b, .tl-ev.tight span { overflow: visible; text-overflow: clip; width: max-content; max-width: 150px; padding-right: 6px; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper); }
+.tl-grip { position: absolute; top: 0; right: -4px; width: 10px; height: 100%; cursor: ew-resize; z-index: 1; }
+.tl-ev:hover .tl-grip { background: linear-gradient(90deg, transparent 3px, var(--ev) 3px, var(--ev) 6px, transparent 6px); opacity: .6; }
 .tl-ev:hover { box-shadow: 0 4px 12px rgba(0,0,0,.14); border-color: var(--ev); z-index: 2; }
 .tl-ev.span { background: color-mix(in srgb, var(--ev) 13%, var(--paper)); }
 .tl-ev.dragging { cursor: grabbing; opacity: .85; z-index: 3; }
@@ -1053,6 +1065,10 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 /* ================= Play ================= */
 .lib-tabs { display: flex; gap: 2px; background: var(--panel); border-radius: 9px; padding: 3px; margin-right: auto; margin-left: 28px; }
 .lib-tabs button { white-space: nowrap; border: 0; background: none; padding: 5px 16px; border-radius: 7px; cursor: pointer; color: var(--muted); font-weight: 600; }
+.lib-tabs button { display: inline-flex; align-items: center; gap: 7px; } .lib-tabs button .sym-ui { flex: none; opacity: .85; }
+.bd-ic { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 6px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.bd-thumb.empty .sym-ui { color: var(--faint); }
+#bd-kind { display: inline-flex; align-items: center; gap: 6px; }
 .lib-tabs button.on { background: var(--paper); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .pl-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 18px; }
 .pl-head h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
@@ -1731,6 +1747,7 @@ html.web .statusbar { padding-bottom: env(safe-area-inset-bottom); height: calc(
   .outline-view { margin: 12px 0 60px; padding: 0 12px; }
   .ol-row { grid-template-columns: 26px 1fr 1fr 60px; grid-template-areas: "no title title num" ". syn syn syn" ". pov status status"; gap: 4px 8px; }
   .ol-row.ol-th { display: none; }
+  .ol-row { --ol-cols: 26px 1fr 1fr 60px; } .ol-plot-c, .ol-plot-add { display: none; } .ol-table { min-width: 0 !important; }   /* plot threads: computers and iPad for now */
   .ol-row > span { min-width: 0; }
   .ol-syn { min-height: 2.6em; height: auto !important; overflow: auto; field-sizing: content; }
   .ol-head { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -1914,6 +1931,8 @@ html.m-phone #st-session, html.m-phone #st-today { pointer-events: none; }
 /* find in chapter (web and phone): every match softly, the current one strongly */
 ::highlight(unwip-find) { background-color: rgba(250, 204, 21, .32); }
 ::highlight(unwip-find-cur) { background-color: rgba(249, 115, 22, .65); color: inherit; }
+.find-box { background-color: rgba(250, 204, 21, .32) !important; }
+.find-box-cur { background-color: rgba(249, 115, 22, .45) !important; outline: 2px solid rgba(249, 115, 22, .9); }
 
 /* phone keyboard row: scrolls sideways, with a soft fade showing there's more */
 @media (max-width: 720px) {
@@ -3815,6 +3834,7 @@ body.kit-pipetting #bd-main .kit-host, body.kit-pipetting #bd-main .kit-host *, 
 .kit-item-head { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 8px; cursor: pointer; }
 .kit-item-ic { width: 28px; height: 28px; flex: none; color: var(--text); } .kit-item-ic svg { width: 28px; height: 28px; }
 .kit-item-n { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-more-h { margin: 16px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 /* every list of things you've added (symbols on a shield, a sigil…) opens and closes the same way: an arrow that
    points down when open and sideways when closed, and a proper × to remove (owner, 18 Dec) */
 .kit-item-head::before { content: ""; flex: none; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--card, transparent) no-repeat center / 10px 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 1.5 7 5 3 8.5' fill='none' stroke='%23777' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); transition: transform .12s; }
@@ -4480,3 +4500,11 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .bm-page button.icon-btn.small[title^="Remove"] { width: 32px; height: 32px; font-size: 20px; border-radius: 8px; display: grid; place-items: center; padding: 0; }
 .bm-page button.icon-btn.small[title^="Remove"]:hover { background: color-mix(in srgb, #d64545 12%, transparent); color: #d64545; }
 .help-keynote { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+
+/* Connections web: the Let it move tick, and dots you can drag while it is on */
+.slw-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.slw-live { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font: 14px var(--ui); color: var(--ink); cursor: pointer; }
+.slw.live .slw-n { cursor: grab; touch-action: none; }
+.slw.live .slw-n:active { cursor: grabbing; }
+
+.bp-gearrow { margin: 0 0 10px; }

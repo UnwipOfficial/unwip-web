@@ -168,6 +168,10 @@
       : `<g transform="translate(${200 + (dx || 0)} ${syCy})${rot} scale(${sk})"><path d="${sym[1]}" fill="none" stroke="${col}" stroke-width="${symW / (+d.symScale || 1)}" stroke-linejoin="round" stroke-linecap="round"${op ? ` opacity="${op}"` : ''}/></g>`;
     const hv = hash(d.name + d.code + d.desig);
     const extras = [];
+    // more symbols (owner, 19 Dec: like a coat of arms): each with its own place, size, turn and colour (lines or accent)
+    const moreSVG = (d.more || []).map(m => { const col = m.c === 'acc' ? C.acc : C.main, t = `translate(${(+m.x).toFixed(1)} ${(+m.y).toFixed(1)})${+m.r ? ` rotate(${+m.r})` : ''}`;
+      if (SYM[m.k]) return `<g transform="${t} scale(${(+m.s * 2.15).toFixed(3)})"><path d="${SYM[m.k][1]}" fill="none" stroke="${col}" stroke-width="${(d.weight * 0.95 / 2.15 / (+m.s || 1)).toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/></g>`;
+      return LIB && LIB.get(m.k) ? `<g transform="${t} scale(${(+m.s * 2.15 * 0.95).toFixed(3)})">${libSym(m.k, col)}</g>` : ''; }).join('');
     if (d.orbit) extras.push(`<circle cx="200" cy="${syCy}" r="${Math.min(118, 50 * sk + 18)}" fill="none" stroke="${C.acc}" stroke-width="1.6" stroke-dasharray="3 7"/><circle cx="${200 + Math.min(118, 50 * sk + 18) * Math.cos(-0.7)}" cy="${syCy + Math.min(118, 50 * sk + 18) * Math.sin(-0.7)}" r="5" fill="${C.acc}"/>`);
     if (d.scope) extras.push(`<path d="M200 ${syCy - 140}V${syCy - 100}M200 ${syCy + 100}V${syCy + 140}M60 ${syCy}H100M300 ${syCy}H340" stroke="${C.acc}" stroke-width="1.6"/>`);
     if (d.nodes) { const cs = cornersOf(d); extras.push(`<path d="${cs.map(([x, y]) => { const q = Math.atan2(y - syCy, x - 200), r = 62 * Math.min(1.4, sk / 2.15 + 0.3); return `M${x.toFixed(1)} ${y.toFixed(1)}L${(200 + r * Math.cos(q)).toFixed(1)} ${(syCy + r * Math.sin(q)).toFixed(1)}`; }).join('')}" stroke="${C.acc}" stroke-width="1" opacity=".55" stroke-dasharray="2 4"/>${cs.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(5, d.weight * 1.1)}" fill="${C.bg}" stroke="${C.acc}" stroke-width="${Math.max(1.6, d.weight * 0.45)}"/>`).join('')}`); }
@@ -186,7 +190,7 @@
       <g${d.glow ? ' filter="url(#in-glow)"' : ''}>
       ${frameSVG(d, C)}
       ${d.glitch ? symPath(C.acc, .75, -5) + symPath(C.main, .35, 5) : ''}${symPath(C.main)}
-      ${extras.join('')}</g>
+      ${extras.join('')}${moreSVG}</g>
       ${text}${barcode}</svg>`;
   }
   const symIcon = (k, col) => `<svg viewBox="-52 -52 104 104" width="34" height="34"><path d="${SYM[k][1]}" fill="none" stroke="${col}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
@@ -226,7 +230,9 @@
         <section class="bm-card"><h2>Symbol</h2><div id="in-symbols"></div>
           <label class="in-w">Size <small data-v="symScale">${Math.round((+d.symScale || 1) * 100)}%</small><input type="range" data-d="symScale" min="0.5" max="1.5" step="0.01" value="${d.symScale || 1}"></label>
           <label class="in-w">Turn <small data-v="symRot">${Math.round(+d.symRot || 0)}°</small><input type="range" data-d="symRot" class="kit-zero" title="Snaps to 0° near the middle. Double-click to reset." min="-180" max="180" step="5" value="${Math.round(+d.symRot || 0)}"></label>
-          <p class="bm-help">Tap the symbol on the picture for its handles: the corner one sizes it, the round one turns it.</p></section>
+          <p class="bm-help">Tap the symbol on the picture for its handles: the corner one sizes it, the round one turns it.</p>
+          <h3 class="in-more-h">More symbols</h3><div class="kit-items" id="in-more"></div>
+          <button type="button" class="btn small ghost" id="in-more-add">+ Add a symbol</button></section>
         <section class="bm-card"><h2>Colours</h2><div class="chip-row">${Object.entries(SCHEMES).map(([k, v]) => `<button type="button" class="chip in-sch ${d.scheme === k && !d.custom ? 'on' : ''}" data-sch="${k}"><i style="background:${v.bg}"></i><i style="background:${v.main}"></i><i style="background:${v.acc}"></i>${v.name}</button>`).join('')}</div>
           <div class="in-cols">${[['bg', 'Background'], ['main', 'Lines'], ['acc', 'Accent']].map(([k]) => `<div data-col="${k}"></div>`).join('')}</div></section>
       </div></div>`;
@@ -234,15 +240,41 @@
     for (const [k, label] of [['bg', 'Background'], ['main', 'Lines'], ['acc', 'Accent']]) K.colours($(`[data-col="${k}"]`, box), { label, value: C[k], picture: () => $('#in-shot img', box), onPick: h => {
       d.custom = Object.assign({}, d.custom || {}, { [k]: h }); $$('.in-sch', box).forEach(b => b.classList.remove('on')); save(); shot(); } });
     K.symbols($('#in-symbols', box), { id: 'insignia', cats: symCats(), current: d.symbol, onPick: k => { d.symbol = k; save(); shot(); } });
+    $('#in-more-add', box).onclick = async () => { const k = await K.pickSymbol({ id: 'insignia-more', title: 'Add a symbol', cats: symCats() }); if (!k) return;
+      const n = (d.more || []).length; d.more = [...(d.more || []), { k, x: 110 + (n % 3) * 90, y: 110 + (Math.floor(n / 3) % 3) * 60, s: .3, r: 0, c: 'acc' }]; sel = 'm' + (d.more.length - 1); K.useSym && K.useSym(k); save(); shot(); moreList(); };
+    moreList();
     const host = $('#in-shot', box);
     if (hd) hd.destroy();
     hd = K.handles(host, {
       picture: () => $('img', host), viewBox: () => [0, 0, 400, size(it.data)], body: false,
-      items: () => { const dd = it.data; return [{ id: 'sym', x: 200, y: symY(dd), s: +dd.symScale || 1, r: 46 * symK(dd), rot: +dd.symRot || 0, min: 0.5, max: 1.5 }]; },
-      sel: () => sel, select: id => { sel = id; hd.refresh(); },
-      change: (id, v, done) => { const dd = it.data; dd.symScale = +v.s.toFixed(2); dd.symRot = v.rot; syncSliders(); shot(); if (done) save(); }
+      items: () => { const dd = it.data; return [{ id: 'sym', x: 200, y: symY(dd), s: +dd.symScale || 1, r: 46 * symK(dd), rot: +dd.symRot || 0, min: 0.5, max: 1.5 },
+        ...(dd.more || []).map((m, i) => ({ id: 'm' + i, x: +m.x, y: +m.y, s: +m.s, r: 100, rot: +m.r || 0, min: 0.12, max: 1.2 }))]; },
+      sel: () => sel, select: id => { sel = id; moreList(); hd.refresh(); }, body: true, bounds: [20, 20, 380, 380],
+      remove: id => { if (String(id)[0] !== 'm') return false; it.data.more.splice(+id.slice(1), 1); sel = null; save(); shot(); moreList(); },
+      change: (id, v, done) => { const dd = it.data;
+        if (id === 'sym') { dd.symScale = +v.s.toFixed(2); dd.symRot = v.rot; syncSliders(); }   // the main symbol keeps its place
+        else { const m = (dd.more || [])[+String(id).slice(1)]; if (!m) return; m.x = v.x; m.y = v.y; m.s = +v.s.toFixed(3); m.r = v.rot; }
+        shot(); if (done) { save(); moreList(); } }
     });
     shot();
+  }
+  // the added symbols: a row each, like a coat of arms; the open one has its colour, size and turn
+  function moreList() {
+    const el = box && $('#in-more', box); if (!el) return; const d = it.data, list = d.more || [];
+    const name = k => SYM[k] ? SYM[k][0] : (LIB && LIB.get(k) ? LIB.get(k).label : k), icon = k => SYM[k] ? symIcon(k, 'currentColor') : LIB.icon(k);
+    el.innerHTML = list.map((m, i) => { const on = sel === 'm' + i;
+      return `<div class="kit-item ${on ? 'on' : ''}" data-i="${i}"><div class="kit-item-head" data-pick><span class="kit-item-ic">${icon(m.k)}</span><span class="kit-item-n">${esc(name(m.k))}</span><button type="button" class="kit-x" data-more-del title="Remove (or press Delete)" aria-label="Remove">×</button></div>
+        ${on ? `<div class="kit-item-body"><div class="chip-row"><button type="button" class="chip ${m.c === 'acc' ? '' : 'on'}" data-more-c="main">Line colour</button><button type="button" class="chip ${m.c === 'acc' ? 'on' : ''}" data-more-c="acc">Accent colour</button></div>
+          <label class="kit-sl">Size <small>${Math.round(m.s * 100)}%</small><input type="range" data-more-s min="12" max="120" step="1" value="${Math.round(m.s * 100)}"></label>
+          <label class="kit-sl">Turn <small>${Math.round(+m.r || 0)}°</small><input type="range" data-more-r class="kit-zero" title="${esc(K.ZERO_TIP)}" min="-180" max="180" step="5" value="${Math.round(+m.r || 0)}"></label></div>` : ''}</div>`; }).join('')
+      + (list.length ? '<p class="bm-help">Drag one on the picture to move it. Tap it for its handles.</p>' : '');
+    $$('.kit-item', el).forEach(row => { const i = +row.dataset.i, m = () => it.data.more[i];
+      row.querySelector('[data-pick]').onclick = e => { if (e.target.closest('[data-more-del]')) return; sel = sel === 'm' + i ? null : 'm' + i; moreList(); hd.refresh(); };
+      row.querySelector('[data-more-del]').onclick = () => { it.data.more.splice(i, 1); sel = null; save(); shot(); moreList(); };
+      row.querySelectorAll('[data-more-c]').forEach(b => b.onclick = () => { m().c = b.dataset.moreC; save(); shot(); moreList(); });
+      const s = row.querySelector('[data-more-s]'); if (s) s.oninput = e => { e.stopPropagation(); m().s = +s.value / 100; s.previousElementSibling.textContent = s.value + '%'; save(); shot(); };
+      const r = row.querySelector('[data-more-r]'); if (r) r.oninput = e => { e.stopPropagation(); m().r = +r.value; r.previousElementSibling.textContent = r.value + '°'; save(); shot(); };
+    });
   }
   function syncSliders() {
     const d = it.data;
