@@ -112,6 +112,11 @@ window.UnwipNames = (function () {
   }
 
   // ---- on a character sheet: puts the name in the title and the Full name / Name line (and Player handle if there is one)
+  // put the caret at the end of a line and type there (so Undo takes it back like typing)
+  function addAtEnd(p, text) {
+    const r = document.createRange(); r.selectNodeContents(p); r.collapse(false);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand('insertText', false, text);
+  }
   function useOnSheet(n) {
     const title = document.getElementById('doc-title');
     if (title) { title.value = n.name; title.dispatchEvent(new Event('input', { bubbles: true })); title.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -123,8 +128,18 @@ window.UnwipNames = (function () {
       if (!started) return; const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
       document.execCommand('insertText', false, ' ' + val);
     };
-    set(/^\s*(full name|name)\s*:/i, n.name); set(/^\s*player handle\s*:/i, n.handle);
-    U.scheduleSave(); U.toast(`Named ${esc(n.name)}.`);
+    set(/^\s*(full name|name)\s*:/i, n.name);
+    // the handle (beta, 19 Dec: it went nowhere on a sheet with no "Player handle:" line): its own line if the sheet has
+    // one, else added to "Aliases:" (so Appears in finds it in the chapters too), else a new "Player handle:" line
+    // under the name
+    if (n.handle) {
+      const line = re => [...U.editor.querySelectorAll('p')].find(x => re.test(x.textContent || ''));
+      const own = line(/^\s*player handle\s*:/i), al = line(/^\s*aliases\s*:/i);
+      if (own) set(/^\s*player handle\s*:/i, n.handle);
+      else if (al) { const rest = (al.textContent.split(':').slice(1).join(':') || '').trim(); if (!rest.split(/\s*,\s*/).includes(n.handle)) addAtEnd(al, rest ? ', ' + n.handle : ' ' + n.handle); }
+      else { const nm = line(/^\s*(full name|name)\s*:/i); if (nm) { const p = nm.cloneNode(false); p.textContent = 'Player handle: ' + n.handle; nm.after(p); } }
+    }
+    U.scheduleSave(); U.toast(n.handle ? `Named ${esc(n.name)} (${esc(n.handle)}).` : `Named ${esc(n.name)}.`);
   }
   { const b = document.getElementById('btn-names'); if (b) b.onclick = () => open({ onUse: useOnSheet }); }
   return { open, useOnSheet, STYLES, _test: { handle, invFirst, invLast } };

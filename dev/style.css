@@ -1345,7 +1345,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .mp-top .btn.on { background: var(--accent-soft); color: var(--accent); }
 .mp-top .mp-end { margin-left: auto; }   /* Add to book and Done stay together on the right, even when the bar wraps */
 .mp-body { flex: 1; display: flex; min-height: 0; }
-.mp-tools { width: 54px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+.mp-tools { width: 62px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 10px; border-right: 1px solid var(--line); background: var(--panel); overflow: hidden; }
 .mp-tool { width: 40px; height: 36px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 19px; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
 .mp-tool:hover { background: var(--panel-2); } .mp-tool.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .mp-brush { margin-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; } .mp-brush.dim { opacity: .6; }
@@ -2275,7 +2275,10 @@ button.stat-card:hover { border-color: var(--accent); }
 .rep-details pre { white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.45 ui-monospace, Consolas, monospace; }
 @media (max-width: 720px) { .noai { flex-direction: column; gap: 6px; } }
 /* ---- town maps: tool options appear only for the picked tool */
-.mp-toollist { display: contents; }
+/* the tools scroll on their own when the window is short; the brush size and shape stay in view below them, and room
+   is kept both sides for the thin scroll bar so it no longer pushes the tools against the edge (owner, 19 Dec) */
+.mp-toollist { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 3px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-gutter: stable both-edges; }
+.mp-brush { flex: none; }
 .mp-opts { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none; z-index: 2; }
 .mp-opts > * { pointer-events: auto; }
 .mp-opts .chip { background: var(--paper); box-shadow: 0 2px 8px rgba(0,0,0,.12); }
@@ -4508,3 +4511,5 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .slw.live .slw-n:active { cursor: grabbing; }
 
 .bp-gearrow { margin: 0 0 10px; }
+
+.mp-var { display: inline-flex; align-items: center; gap: 6px; } .mp-var .sym-ui { flex: none; }

@@ -3555,6 +3555,12 @@
   };
 
   // ================================================================== SETTINGS (app-wide)
+  // Cancel in a window opened from Settings goes back to Settings, at the button it was opened from, instead of
+  // dropping you out to the book (owner, 19 Dec: Text layout did; so did Font for the whole book).
+  function backToSettings(result, sel) {
+    if (result !== false) return;
+    openSettings(); setTimeout(() => { const b = document.querySelector('.modal-back ' + sel); if (b) { b.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); } }, 60);
+  }
   async function openSettings() {
     const sp = await api.spellSettings().catch(() => ({ available: [], current: [], enabled: true }));
     const cfg = S.settings;
@@ -3613,8 +3619,8 @@
     });
     $('#s-import', body).onclick = importFonts;
     $('#s-cmttags', body).onclick = () => { body.closest('.modal-back').remove(); window.UnwipCmtTags && window.UnwipCmtTags.openSettings(); };
-    $('#s-layout', body).onclick = () => { if (!S.project) return toast('Open a book first, then set its text layout here (you can use it for every book from there).'); body.closest('.modal-back').remove(); window.UnwipTextLayout && window.UnwipTextLayout.open(); };
-    $('#s-bookfont', body).onclick = () => { if (!S.project) return toast('Open a book first, then choose its font here (you can apply it to every book from there).'); body.closest('.modal-back').remove(); window.UnwipBookFont && window.UnwipBookFont.open(); };
+    $('#s-layout', body).onclick = () => { if (!S.project) return toast('Open a book first, then set its text layout here (you can use it for every book from there).'); body.closest('.modal-back').remove(); window.UnwipTextLayout && window.UnwipTextLayout.open().then(r => backToSettings(r, '#s-layout')); };
+    $('#s-bookfont', body).onclick = () => { if (!S.project) return toast('Open a book first, then choose its font here (you can apply it to every book from there).'); body.closest('.modal-back').remove(); window.UnwipBookFont && window.UnwipBookFont.open().then(r => backToSettings(r, '#s-bookfont')); };
     // goal colours: pick a ring, then its colour (like the accent colour in Themes); saved with Save
     const gcDraft = Object.assign({}, cfg.goalColors || {}); let gcKey = 'today';
     const GC_NAMES = { today: 'Today', week: 'This week', book: 'Manuscript' };

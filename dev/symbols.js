@@ -5,7 +5,7 @@ window.UnwipSymbols = (function () {
   'use strict';
   const U = window.__unwip;
   const SECTIONS = [['shapes', 'Shapes'], ['beasts', 'Beasts'], ['birds', 'Birds'], ['dragons', 'Dragons & monsters'], ['creatures', 'Creatures'],
-    ['plants', 'Plants'], ['sky', 'Sun, moon & stars'], ['magic', 'Elements & magic'], ['gear', 'Gear & tools'], ['weapons', 'Weapons & tools'], ['things', 'Places & things'], ['dark', 'Death & dark'], ['numerals', 'Numerals']];
+    ['plants', 'Plants'], ['sky', 'Sun, moon & stars'], ['magic', 'Elements & magic'], ['places', 'Places'], ['gear', 'Gear & tools'], ['weapons', 'Weapons & tools'], ['things', 'Places & things'], ['dark', 'Death & dark'], ['numerals', 'Numerals']];
   const DEFS = {};   // key -> { label, section, b1, b2, paths, box (512: game-icons; 0: drawn around 0,0 about 84 across), evenodd, cut }
   // from game-icons.net
   for (const [k, [label, section, b1, b2, d, by]] of Object.entries(window.UnwipSymbolData || {})) DEFS[k] = { label, section, b1, b2, paths: [d], box: 512, by };

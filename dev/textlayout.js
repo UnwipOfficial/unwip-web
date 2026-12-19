@@ -56,7 +56,7 @@ window.UnwipTextLayout = (function () {
     const st = S.project.style, f = form(st);
     const ok = await U.modal({ title: 'Text layout', body: f.body, wide: true, onOpen: f.draw,
       buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Use this layout', value: true, kind: 'primary' }] });
-    if (!ok) return;
+    if (!ok) return false;   // false: cancelled (Settings uses it to come back to where you were)
     const o = f.read(), scope = f.body.querySelector('[name="tl-scope"]:checked').value;
     const before = JSON.parse(JSON.stringify(st));
     U.applyStyleNow(Object.assign(JSON.parse(JSON.stringify(st)), o));

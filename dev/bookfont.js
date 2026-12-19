@@ -56,7 +56,7 @@ window.UnwipBookFont = (function () {
     let ok;
     ok = await U.modal({ title: 'Font for the whole book', body, wide: true, onOpen: () => { $('#bf-font', body).onchange = prev; prev(); },
       buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Change the font', value: true, kind: 'primary' }] });
-    if (!ok) return;
+    if (!ok) return false;   // false: cancelled (Settings uses it to come back to where you were)
     const o = { font: $('#bf-font', body).value, size: +$('#bf-size', body).value || 0, heads: $('#bf-heads', body).checked, display: $('#bf-display', body).checked, clean: $('#bf-clean', body).checked, scope: body.querySelector('[name="bf-scope"]:checked').value };
     if (window.FolioFonts && window.FolioFonts.ensure) await window.FolioFonts.ensure(o.font).catch(() => {});
 
