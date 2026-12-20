@@ -512,6 +512,7 @@
     updateCheck: async () => ({ status: 'none', current: window.UNWIP_VERSION || 'web' }),
     updateInstall: async () => ({ status: 'none' }),
     updateState: async () => ({ status: 'idle', current: window.UNWIP_VERSION || 'web', auto: false }),
+    updatePrevious: async () => ({ version: null }), updateGoBack: async () => ({ status: 'error', error: 'Not on the web version.' }),
     relaunch: async () => location.reload(),
     playLoad: async () => FS.json(`${LIB}/_Play/play.json`, { pieces: [], days: {} }),
     playSave: async index => { await FS.write(`${LIB}/_Play/play.json`, JSON.stringify(index, null, 2)); return true; },

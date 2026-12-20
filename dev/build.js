@@ -302,7 +302,7 @@ window.UnwipBuild = (function () {
         const gen = v.querySelector('#mp-gen');
         const b = document.createElement('button'); b.className = 'btn small mp-end'; b.textContent = 'Add to book…'; b.dataset.tip = 'Put this map into one of your books: linked (fix it here, every book sees it) or as a copy';
         b.onclick = async () => { await M.close(true).catch(() => {}); addToBook(it); };
-        const done = v.querySelector('#mp-done'); if (done) { done.classList.remove('mp-end'); done.before(b); } else if (gen) gen.before(b);   // same order as the other Build editors: …, Add to book, Done
+        const done = v.querySelector('#mp-done'), more = v.querySelector('.mp-more'); if (done) { done.classList.remove('mp-end'); more ? more.append(b) : done.before(b); } else if (gen) gen.before(b);   // same order as the other Build editors: …, Add to book, Done
         const t = v.querySelector('.mp-title'); if (t) { t.title = 'Double-click to rename'; t.ondblclick = async () => { const n = await U.promptText('Rename map', 'Name', it.title); if (n) { it.title = n; t.textContent = n; await put(it); } }; }
       },
       unmount: () => { cur = null; top.classList.remove('hidden'); const r = ret; show(false); ret = null; if (r === 'window') window.close(); else if (r === 'bible') backToBible(); else if (r !== 'book') render(); },

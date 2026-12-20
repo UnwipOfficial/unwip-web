@@ -70,6 +70,8 @@ window.UnwipUpdates = (function () {
       lastError = '';
       if (c.status !== 'available') return;
       lastNotes = c.notes || '';
+      // the version this computer went back from (Settings › Go back…) isn't put back by itself; a newer one is
+      if (cfg.skipUpdate && cfg.skipUpdate === c.version) return;
       if (cfg.autoUpdate === false) { if (offered !== c.version) { offered = c.version; notice({ title: 'A new version of Unwip is available', version: c.version, notes: c.notes, action: 'Install', run: () => checkNow(true) }); } return; }
       const r = await api.updateInstall();
       if (r.status === 'ready') { readyToast(r); readyPill(r.version); }
@@ -84,6 +86,18 @@ window.UnwipUpdates = (function () {
     const sb = document.querySelector('#statusbar .st-spacer'); if (sb && !document.querySelector('#statusbar .up-pill')) sb.after(make());
   }
   const status = () => ({ lastCheck, lastError });
+  // Settings › "Go back to Unwip X": puts back the version this computer had before its last update (owner, 21 Dec).
+  // Started only here, by the person. Books aren't touched and each changed book is backed up first.
+  async function goBack() {
+    let p; try { p = await api.updatePrevious(); } catch { return; }
+    if (!p || !p.version) { U.toast('There is no earlier version kept on this computer.'); return; }
+    const ok = await U.modal({ title: `Go back to Unwip ${esc(p.version)}?`, body: `<p>This puts back the version this computer had before its last update, for when an update has gone wrong for you.</p><p>Your books aren’t touched, and each one that has changed gets a backup first. Unwip ${esc(p.current)} won’t be installed again by itself; the next version after it will be, as usual.</p>`,
+      buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: `Go back to ${esc(p.version)}`, value: true, kind: 'primary' }] });
+    if (!ok) return;
+    const r = await api.updateGoBack();
+    if (r.status === 'ready') notice({ title: `Unwip ${esc(r.version)} is back`, version: r.version, notes: '', action: 'Restart now', run: () => U.safeRestart(() => api.relaunch()), later: 'Restart later' }), readyPill(r.version);
+    else U.toast(`Couldn’t go back: ${esc(r.error || 'unknown problem')}`, 'warn', 8000);
+  }
   async function checkNow(install) {
     U.toast('Checking for updates…', '', 1500);
     const c = await api.updateCheck(); lastCheck = Date.now(); lastError = c.status === 'error' ? (c.error || '') : '';
@@ -120,5 +134,5 @@ window.UnwipUpdates = (function () {
     const cur = current || window.UNWIP_VERSION || '';
     return `<div class="up-news">${list.slice(0, 3).map((x, i) => `<details class="up-n" ${i ? '' : 'open'}><summary><b>Unwip ${esc(x.v)}</b>${x.v === cur ? ' <span class="up-n-now">this version</span>' : ''}</summary><div class="up-notes up-rich">${notesList(x.notes)}</div></details>`).join('')}</div>`;
   }
-  return { checkNow, notice, notesList, newsHTML, status, auto };
+  return { checkNow, notice, notesList, newsHTML, status, auto, goBack };
 })();

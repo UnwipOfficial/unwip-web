@@ -3603,6 +3603,7 @@
 <div class="pc-only">        <div class="section-label">Updates</div>
         <label class="check"><input type="checkbox" id="g-autoup" ${cfg.autoUpdate !== false ? 'checked' : ''}> Install updates automatically</label>
         <div class="field"><label id="g-version">Unwip</label><button class="btn" id="g-checkup" type="button">Check for updates now</button></div>
+        <div class="field hidden" id="g-goback-row"><label>If an update has gone wrong for you</label><button class="btn ghost" id="g-goback" type="button">Go back to the version before</button></div>
 </div>
         <div class="section-label">Where your books live <span class="sl-now">saves straight away</span></div>
         <div class="field full" id="s-lib"><label>Loading…</label></div>
@@ -3650,6 +3651,9 @@
     const news = $('#s-news', body); if (news && window.UnwipUpdates) news.innerHTML = window.UnwipUpdates.newsHTML();
     api.updateState().then(st => { const l = $('#g-version', body); if (l) { const u = window.UnwipUpdates && window.UnwipUpdates.status ? window.UnwipUpdates.status() : {}; const ago = u.lastCheck ? Math.round((Date.now() - u.lastCheck) / 60000) : null; l.textContent = `You have Unwip ${st.current}` + (st.status === 'ready' ? ` · ${st.version} is installed, restart to use it` : u.lastError ? ` · the last check failed: ${u.lastError}` : ago != null ? ` · checked ${ago < 1 ? 'just now' : ago + ' min ago'}` : ''); } if (news && window.UnwipUpdates && st.current) news.innerHTML = window.UnwipUpdates.newsHTML(st.current); }).catch(() => {});
     $('#g-checkup', body).onclick = () => { window.UnwipUpdates && window.UnwipUpdates.checkNow(); };
+    // "Go back to Unwip X" shows only when this computer still has the version from before its last update (PC and Mac)
+    if (api.updatePrevious) api.updatePrevious().then(p => { const row = $('#g-goback-row', body), b = $('#g-goback', body); if (!row || !b || !p || !p.version) return; b.textContent = `Go back to Unwip ${p.version}`; row.classList.remove('hidden');
+      b.onclick = () => { body.closest('.modal-back').remove(); window.UnwipUpdates && window.UnwipUpdates.goBack(); }; }).catch(() => {});
     const ok = await modal({ title: 'Settings', body, wide: true, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Save', value: true, kind: 'primary' }] });
     if (!ok) return;
     const v = id => $('#' + id, body).value, c = id => $('#' + id, body).checked;
@@ -5357,11 +5361,12 @@
     if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
     // first time ever: the welcome setup instead of an empty library
     if (!S.settings.onboarded && window.UnwipIntro) {
-      if (!list.length) { window.UnwipIntro.start({ first: true }); return; }
+      if (!list.length) { if (window.UnwipSafeStart) window.UnwipSafeStart.done(); window.UnwipIntro.start({ first: true }); return; }
       api.setSettings({ onboarded: true }).then(st => { S.settings = st; });
       setTimeout(() => toastAction('New: a welcome setup and a guided tour of Unwip.', 'Take the tour', () => window.UnwipIntro.start()), 4000);
     }
     // the main screen first, on every device: "Continue" there goes back to where you left off
+    if (window.UnwipSafeStart) window.UnwipSafeStart.done();   // safestart.js: the start finished
   })();
 
   // test hooks (used by the automated checks, harmless otherwise)

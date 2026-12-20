@@ -56,11 +56,14 @@ window.UnwipLook = (function () {
   const DEF_TYPE = { tw: 'writer', twPos: 0.45, twSmooth: true, focus: 'off', focusWhere: 'writer', caret: 'normal', blink: true,
     anim: 'none', sound: 'off', volume: 0.5, bell: true };
 
-  function load(key, def) { try { return { ...def, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return { ...def }; } }
-  function save(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} if (window.UnwipPrefs) window.UnwipPrefs.changed(key); }
+  // a safe start (safestart.js) uses the default look and saves no look change, so the stored look (shared between
+  // devices by prefsync.js) is exactly as it was when Unwip next starts normally
+  const SAFE = !!window.UNWIP_SAFE;
+  function load(key, def) { if (SAFE) return { ...def }; try { return { ...def, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return { ...def }; } }
+  function save(key, v) { if (SAFE) return; try { localStorage.setItem(key, JSON.stringify(v)); } catch {} if (window.UnwipPrefs) window.UnwipPrefs.changed(key); }
   let look = load('unwip-look', DEF_LOOK);
   // older setting from the simple Light/Dark/System picker
-  try { const old = localStorage.getItem('folio-theme'); if (old && !localStorage.getItem('unwip-look')) look.theme = old === 'light' ? 'paper' : old === 'dark' ? 'night' : 'system'; } catch {}
+  try { const old = !SAFE && localStorage.getItem('folio-theme'); if (old && !localStorage.getItem('unwip-look')) look.theme = old === 'light' ? 'paper' : old === 'dark' ? 'night' : 'system'; } catch {}
   let typing = load('unwip-typing', DEF_TYPE);
 
   const darkOS = () => matchMedia('(prefers-color-scheme: dark)').matches;

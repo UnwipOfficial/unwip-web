@@ -63,13 +63,18 @@ window.UnwipStart = (function () {
   const native = () => !!window.UnwipNative;   // the App Store app: its own storage, no Home Screen step (native.js)
   const standalone = () => native() || navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const dbx = () => window.UnwipDropbox && window.UnwipDropbox.connected();
+  // any sync service counts as a copy elsewhere (Dropbox or your own server: syncchoice.js), not only Dropbox
+  const synced = () => { try { return !!(dbx() || (window.UnwipSyncChoice && window.UnwipSyncChoice.active())); } catch { return !!dbx(); } };
+  // when a backup file was last saved from this device (set wherever one is saved), in days; null = never
+  const fileAge = () => { let t = 0; try { t = +localStorage.getItem('unwip-backupfile') || 0; } catch {} return t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : null; };
+  const FRESH = 7;   // a backup file this recent is a copy elsewhere: no reminder
 
   async function safety() {
     if (!api.web || !S.settings || !S.settings.onboarded) return;
     // ask the browser to keep Unwip's storage, and find out whether it said yes (the warning is stronger if not)
     let kept = true; try { if (!native() && navigator.storage && navigator.storage.persisted) kept = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch {}
     const needHome = ios() && !standalone(), needDbx = !dbx() && window.UnwipDropbox;
-    banner(!dbx(), kept);
+    banner(!synced(), kept);
     if (!touch()) return;   // the one-time setup question is for phones and iPads
     if (S.settings.safeAsked || (!needHome && !needDbx)) return;
     try { S.settings = await api.setSettings({ safeAsked: Date.now() }); } catch {}
@@ -88,18 +93,27 @@ window.UnwipStart = (function () {
     const body = document.createElement('div');
     body.innerHTML = `<p>A backup file holds a whole book (chapters, sheets, images and snapshots). Keep it somewhere safe, like Files, iCloud Drive or email, and open it in Unwip to bring the book back.</p>
       <div class="sy-list">${list.map(p => `<div class="sy-row"><div><b>${U.esc(p.title || p.slug)}</b><span>${(p.words || 0).toLocaleString()} words</span></div><button class="btn primary" type="button" data-s="${U.esc(p.slug)}">Save</button></div>`).join('')}</div>`;
+    // every book in one file, in one tap (the same file the web version's closing screen makes: web-api.js backupAllExport)
+    if (list.length > 1 && api.backupAllExport) {
+      const row = document.createElement('div'); row.className = 'sy-row'; row.innerHTML = `<div><b>Every book in one file</b><span>${list.length} books</span></div><button class="btn primary" type="button" data-all>Save all</button>`;
+      body.querySelector('.sy-list').prepend(row);
+      const all = row.querySelector('[data-all]');
+      all.onclick = async () => { all.disabled = true; try { const f = await api.backupAllExport(); if (f !== false && f !== null) { all.textContent = 'Saved ✓'; try { localStorage.setItem('unwip-backupfile', String(Date.now())); } catch {} const sb = document.getElementById('sf-banner'); if (sb) sb.remove(); } } catch (e) { U.toast('Couldn’t save the backup file: ' + U.esc(String(e.message || e)), 'warn'); } all.disabled = false; };
+    }
     body.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { try { const f = await api.backupExport(b.dataset.s); if (f !== false) { b.textContent = 'Saved ✓'; try { localStorage.setItem('unwip-backupfile', String(Date.now())); } catch {} } } catch (e) { U.toast('Couldn’t save the backup file: ' + U.esc(String(e.message || e)), 'warn'); } });
     await U.modal({ title: 'Save a backup file', body, buttons: [{ label: 'Done', value: true, kind: 'primary' }] });
   }
   function banner(show, kept = true) {
     const home = document.getElementById('write-home'); if (!home) return;
     let b = document.getElementById('sf-banner');
-    const quiet = S.settings && S.settings.safeQuiet && Date.now() - S.settings.safeQuiet < (kept ? 14 : 3) * 864e5;
+    const age = fileAge();
+    const quiet = (S.settings && S.settings.safeQuiet && Date.now() - S.settings.safeQuiet < (kept ? 14 : 3) * 864e5) || (age != null && age < FRESH);
     if (!show || quiet) { if (b) b.remove(); return; }
     if (b) return;
+    const last = age == null ? ' You haven’t saved a backup file from this device yet.' : ` Your last backup file was ${age} days ago.`;
     b = document.createElement('div'); b.id = 'sf-banner'; b.className = 'sf-banner';
     const say = native() ? `Your books are only on this ${/iPad/.test(navigator.userAgent) ? 'iPad' : 'device'}. Connect Dropbox, or save a backup file now and then, so there’s always a copy.` : kept ? 'Your books are only on this device, inside the browser. Connect Dropbox, or save a backup file now and then, so there’s always a copy.' : 'This browser hasn’t agreed to keep Unwip’s storage, so it could clear your books to save space. Connect Dropbox, or save a backup file, so there’s always a copy.';
-    b.innerHTML = `<span>${say}</span>${window.UnwipDropbox ? '<button class="btn small primary" type="button" data-c>Connect Dropbox</button>' : ''}<button class="btn small" type="button" data-b>Save a backup file</button><button class="gs-x" type="button" aria-label="Hide for now" data-x>×</button>`;
+    b.innerHTML = `<span>${say}${last}</span>${window.UnwipDropbox ? '<button class="btn small primary" type="button" data-c>Connect Dropbox</button>' : ''}<button class="btn small" type="button" data-b>Save a backup file</button><button class="gs-x" type="button" aria-label="Hide for now" data-x>×</button>`;
     const c = b.querySelector('[data-c]'); if (c) c.onclick = () => window.UnwipDropbox.connect();
     b.querySelector('[data-b]').onclick = () => backupFiles();
     b.querySelector('[data-x]').onclick = async () => { b.remove(); try { S.settings = await api.setSettings({ safeQuiet: Date.now() }); } catch {} };

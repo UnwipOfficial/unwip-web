@@ -1208,8 +1208,9 @@ window.UnwipMaps = (function () {
     view = document.createElement('div'); view.className = 'mp-view';
     view.innerHTML = `<div class="mp-top">
         <button class="icon-btn" id="mp-close" data-tip="Close the map">${I.back}</button><b class="mp-title">${esc(host.title(id) || 'Map')}</b><span class="mp-saved" id="mp-saved">Saved</span>
-        <span class="mp-sp"></span>
         ${host.inBook === false ? '<button class="st-proof rec-btn" type="button" title="Record: a replay of your writing, or a screen video (proof of writing)"></button>' : ''}
+        <button class="icon-btn small ur-btn" id="mp-undo" data-tip="Undo (Ctrl+Z)" aria-label="Undo">${I.undo}</button><button class="icon-btn small ur-btn" id="mp-redo" data-tip="Redo (Ctrl+Y)" aria-label="Redo">${I.redo}</button>
+        <div class="mp-more"><span class="mp-sp"></span>
         <button class="btn small" id="mp-gen" data-tip="Roll a random coastline, mountains, forests, rivers and towns, like rolling dice. Made by fixed rules and random numbers on this device, no AI. You can edit everything after">🎲 Random map…</button>
         <select id="mp-style" data-tip="Map style">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}" ${st.style === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
         <button class="btn small ghost" id="mp-grid" data-tip="The square grid on the floor">▦ Grid</button>
@@ -1217,9 +1218,8 @@ window.UnwipMaps = (function () {
         <button class="btn small ghost ${st.compass ? 'on' : ''}" id="mp-compass" data-tip="Compass rose">🧭</button>
         <select id="mp-frame" data-tip="The border around the edge of the map">${Object.entries(FRAMES).map(([k, v]) => `<option value="${k}" ${(st.frame || 'double') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <button class="btn small ghost" id="mp-clear" data-tip="Start this map section again from empty sea">Clear</button>
-        <button class="icon-btn small ur-btn" id="mp-undo" data-tip="Undo (Ctrl+Z)" aria-label="Undo">${I.undo}</button><button class="icon-btn small ur-btn" id="mp-redo" data-tip="Redo (Ctrl+Y)" aria-label="Redo">${I.redo}</button>
         <button class="btn small ghost" id="mp-copy" data-tip="Copy the map as a picture, ready to paste into a chapter">Copy picture</button>
-        <button class="btn small ghost" id="mp-png" data-tip="Save as a PNG picture (high resolution)">Save PNG…</button>
+        <button class="btn small ghost" id="mp-png" data-tip="Save as a PNG picture (high resolution)">Save PNG…</button></div>
         <button class="btn primary small mp-end" id="mp-done" data-tip="${host.inBook === false ? 'Save and go back to Build' : 'Save and go back to your chapter'}">Done</button>
       </div>
       <div class="mp-tabs" id="mp-tabs"></div>
@@ -1284,6 +1284,14 @@ window.UnwipMaps = (function () {
     $$('.mp-brush-shape button', view).forEach(b => b.onclick = () => { brushSq = b.dataset.bs === '1'; try { localStorage.setItem('unwip-map-brush', brushSq ? 'sq' : 'round'); } catch {} $$('.mp-brush-shape button', view).forEach(x => x.classList.toggle('on', x === b)); redraw(); });
     $('#mp-close', view).onclick = () => close();
     $('#mp-done', view).onclick = () => close();   // the same as ‹, where the other Build editors have Done
+    // On a phone the second row of the bar swipes sideways: say so with a faded edge and a small arrow on whichever
+    // side has more (owner, 20 Dec). The classes do nothing on a computer or an iPad, where the row is not a box.
+    { const more = $('.mp-more', view), bar = $('.mp-top', view);
+      const edge = () => { const room = more.scrollWidth - more.clientWidth; bar.classList.toggle('more-r', room > 4 && more.scrollLeft < room - 4); bar.classList.toggle('more-l', more.scrollLeft > 4); };
+      more.addEventListener('scroll', edge, { passive: true }); addEventListener('resize', edge); setTimeout(edge, 0); setTimeout(edge, 600);
+      // Build adds "Add to book…" a moment after the map opens: measure again when the row's contents change
+      try { new MutationObserver(edge).observe(more, { childList: true }); } catch {}
+    }
     $('#mp-style', view).onchange = e => { push(); st.style = e.target.value; landDirty = true; changed(); schedule(); };
     // the Grid button: a hex grid on world and town maps; on a dungeon floor, its square grid on or off
     $('#mp-grid', view).onclick = () => { push(); st.noGrid = !st.noGrid; syncGridBtn(); baseKey = ''; landDirty = true; changed(); schedule(); };

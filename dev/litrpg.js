@@ -22,9 +22,13 @@ window.UnwipLitRPG = (function () {
     [';sys', '[System: |]'],
     [';status', '[Status]\n[Name: |]\n[Level: ]\n[Class: ]\n[HP: ] [MP: ] [Stamina: ]\n[Strength: ] [Agility: ] [Intelligence: ]'],
   ];
-  const cfg = () => Object.assign({ on: false, pair: true, look: true }, (S.settings && S.settings.litrpg) || {});
+  const stored = () => Object.assign({ on: false, pair: true, look: true }, (S.settings && S.settings.litrpg) || {});
+  // a safe start (safestart.js) leaves the tools off for the session without changing the setting; switching them on
+  // in Settings during it brings them back
+  let safeOff = !!window.UNWIP_SAFE;
+  const cfg = () => { const c = stored(); if (safeOff) c.on = false; return c; };
   const snippets = () => (S.settings && Array.isArray(S.settings.snippets)) ? S.settings.snippets : (cfg().on ? STARTER : []);
-  async function setCfg(patch) { S.settings = await U.api.setSettings({ litrpg: Object.assign(cfg(), patch) }); apply(); }
+  async function setCfg(patch) { if (patch && patch.on) safeOff = false; S.settings = await U.api.setSettings({ litrpg: Object.assign(stored(), patch) }); apply(); }
 
   // ---- system messages look
   const SYS = window.FolioClip.SYSMSG;   // the paragraph is [one message] (or [a] [b] side by side): clipboard.js
