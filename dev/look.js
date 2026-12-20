@@ -238,8 +238,14 @@ window.UnwipLook = (function () {
     const w = c === 'thick' || c === 'glow' ? 3 : c === 'block' ? Math.max(6, h * 0.5) : 2;
     return { w, h, x: rc.left / z - (c === 'block' ? 0 : w / 2), y: rc.top / z };
   }
+  // iPhone and iPad keep their own cursor (owner, 21 Dec): with the keyboard up the drawn one sat lower than the line
+  // (iOS moves the visible part of the page, and a fixed-position cursor doesn't follow), and hiding the system cursor
+  // also took away the selection handles and blue highlight, leaving a faint grey box. The choice stays saved for the
+  // computer, where it works.
+  const ownCursorOnly = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && 'ontouchend' in document) || !!window.UnwipNative;
+  const caretStyle = () => ownCursorOnly ? 'normal' : typing.caret;
   function placeCaret() {
-    const custom = typing.caret !== 'normal';
+    const custom = caretStyle() !== 'normal';
     document.body.classList.toggle('custom-caret', custom);
     const sel = getSelection();
     const show = custom && document.activeElement === editor && sel.rangeCount && sel.isCollapsed && editor.contains(sel.anchorNode);
@@ -472,7 +478,7 @@ window.UnwipLook = (function () {
   document.addEventListener('selectionchange', () => { placeCaret(); if (focusActive() || messyFade) updateFocus(); });
   editor.addEventListener('blur', () => caret.classList.add('hidden'));
   editor.addEventListener('focus', () => placeCaret());
-  editorWrap.addEventListener('scroll', () => { if (typing.caret !== 'normal') placeCaret(); }, { passive: true });
+  editorWrap.addEventListener('scroll', () => { if (caretStyle() !== 'normal') placeCaret(); }, { passive: true });
   window.addEventListener('resize', () => placeCaret());
 
   // ---- hover explanations: anything with data-tip shows a small bubble after a moment
@@ -542,7 +548,7 @@ window.UnwipLook = (function () {
         ['block', 'Block', 'A see-through block over the next letter, like an old computer terminal.'],
         ['under', 'Underscore', 'A flat line under the next letter, like a command prompt.'],
         ['glow', 'Glow', 'A line with a soft glow in your accent colour, like a game interface.'],
-        ['glide', 'Smooth glide', 'Instead of jumping, the cursor slides smoothly to each new spot as you type or click.']])}
+        ['glide', 'Smooth glide', 'Instead of jumping, the cursor slides smoothly to each new spot as you type or click.']])}${ownCursorOnly ? '<div class="hint" style="margin:4px 0 6px">On iPhone and iPad, Unwip uses the device’s own cursor, so selecting text keeps its handles. Your choice is used on a computer.</div>' : ''}
       <label class="check" style="margin:6px 0 4px" data-tip="On: the cursor flashes on and off. Off: it stays solid, so it never vanishes while you look for it."><input type="checkbox" id="ty-blink" ${d.blink ? 'checked' : ''}> Blink ${q('On: the cursor flashes on and off. Off: it stays solid, so it never vanishes while you look for it.')}</label>
       <div class="ip-label">Sounds ${q('A sound for every key you press. They’re made by Unwip as you type, so no sound files are needed.')}</div>${chips('sound', [
         ['off', 'Off', 'Silent typing.'],
@@ -603,7 +609,7 @@ window.UnwipLook = (function () {
     pad.addEventListener('input', e => { animateLetters(e, pad); padCaret(); });
     const padCaret = () => {   // the custom cursor inside the try-it box
       const sel = getSelection(); const own = document.querySelector('.ty-caret') || (() => { const c = document.createElement('div'); c.className = 'tw-caret ty-caret'; document.body.appendChild(c); return c; })();
-      if (typing.caret === 'normal' || !sel.rangeCount || !pad.contains(sel.anchorNode) || !sel.isCollapsed) { own.style.display = 'none'; pad.classList.remove('no-caret'); return; }
+      if (caretStyle() === 'normal' || !sel.rangeCount || !pad.contains(sel.anchorNode) || !sel.isCollapsed) { own.style.display = 'none'; pad.classList.remove('no-caret'); return; }
       const rc = caretRect(sel); if (!rc) return;
       const z = parseFloat(document.body.style.zoom) || 1, G = caretGeo(rc, z);
       pad.classList.add('no-caret'); own.style.display = '';

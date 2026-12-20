@@ -50,7 +50,7 @@ window.UnwipTypeset = (function () {
   const TRIMS = { '5 × 8 in': [5, 8], '5.25 × 8 in': [5.25, 8], '5.5 × 8.5 in': [5.5, 8.5], '6 × 9 in': [6, 9], '6.14 × 9.21 in (Royal)': [6.14, 9.21], 'A5': [5.83, 8.27], 'B-format (5.06 × 7.81 in)': [5.06, 7.81] };
   const SCENES = ['theme', '* * *', '#', '❦', '⁂', '·  ·  ·', '~', '—', 'blank line'];
   const DEFAULT = {
-    theme: 'classic', trim: '5.5 × 8.5 in', largePrint: false, recto: true, drop: 'theme', lead: 'theme', scene: 'theme',
+    theme: 'classic', trim: '5.5 × 8.5 in', largePrint: false, recto: true, drop: 'theme', lead: 'theme', scene: 'theme', sceneImg: '', headImg: '',
     headers: true, headerRight: 'title', pageNumbers: true, justify: true, hyphenate: true, size: 0, leading: 0, bodyFont: '', headFont: '',
     front: { halfTitle: true, titlePage: true, copyright: true, dedication: true, epigraph: true, toc: true },
     back: { acknowledgements: true, about: true, alsoBy: true }
@@ -66,6 +66,8 @@ window.UnwipTypeset = (function () {
     if (d.drop !== 'theme') t.drop = !!d.drop;
     if (d.lead !== 'theme') t.lead = !!d.lead;
     if (d.scene !== 'theme') t.scene = d.scene;
+    // a picture for scene breaks and one for the top of each chapter (ornaments.js); '' when none or not a picture
+    const O = window.UnwipOrnaments; t.sceneImg = O ? O.url(d.sceneImg) : ''; t.headImg = O ? O.url(d.headImg) : ''; t.sceneRaw = t.sceneImg ? d.sceneImg : ''; t.headRaw = t.headImg ? d.headImg : '';
     t.size = d.largePrint ? 16 : (d.size || t.size);
     t.leading = d.largePrint ? 1.4 : (d.leading || t.leading);
     return t;
@@ -152,7 +154,7 @@ window.UnwipTypeset = (function () {
       const tx = textOf(b), img = b.runs.some(r => r.img);
       if (!tx && !img) continue;                                   // blank lines aren't used in typeset books
       if (SCENE.test(tx) && tx.length < 20) {
-        h += t.scene === 'blank line' ? '<p class="scene blank">&nbsp;</p>' : `<p class="scene">${esc(t.scene)}</p>`;
+        h += t.sceneImg ? `<p class="scene pic"><img src="${esc(t.sceneImg)}" alt=""></p>` : t.scene === 'blank line' ? '<p class="scene blank">&nbsp;</p>' : `<p class="scene">${esc(t.scene)}</p>`;
         fresh = true; continue;
       }
       const inner = runsHTML(b.runs, notes);
@@ -171,7 +173,7 @@ window.UnwipTypeset = (function () {
     const num = c.numbered && t.number !== 'none' ? `${t.label ? t.label + ' ' : ''}${numberText(c.n, t)}` : '';
     // a design without chapter numbers still needs something at the top: fall back to the heading as written
     const title = c.hidden ? '' : (c.title || (!num ? c.raw || '' : ''));
-    return `<div class="opener" style="padding-top:${sink}px">${num ? `<div class="num">${esc(num)}</div>` : ''}${t.orn && (num || title) ? `<div class="orn">${esc(t.orn)}</div>` : ''}${title ? `<div class="ttl">${esc(title)}</div>` : ''}</div>`;
+    return `<div class="opener" style="padding-top:${sink}px">${t.headImg && (num || title) ? `<div class="hpic"><img src="${esc(t.headImg)}" alt=""></div>` : ''}${num ? `<div class="num">${esc(num)}</div>` : ''}${t.orn && !t.headImg && (num || title) ? `<div class="orn">${esc(t.orn)}</div>` : ''}${title ? `<div class="ttl">${esc(title)}</div>` : ''}</div>`;
   }
 
   // ------------------------------------------------------------------ the stylesheet
@@ -191,6 +193,10 @@ window.UnwipTypeset = (function () {
 .tsx-flow p.c{text-align:center;text-indent:0}.tsx-flow p.rt{text-align:right;text-indent:0}
 .tsx-flow p.scene{text-align:center;text-indent:0;margin:.55em 0;letter-spacing:.2em;font-family:${fam(t.body)}, "Segoe UI Symbol", "DejaVu Sans", sans-serif;break-after:avoid}
 .tsx-flow p.scene.blank{margin:0}
+.tsx-flow p.scene.pic{letter-spacing:0;line-height:1}
+.tsx-flow p.scene.pic img{height:1.5em;width:auto;max-width:70%;vertical-align:middle}
+.tsx-flow .opener .hpic{line-height:1;margin-bottom:.6em}
+.tsx-flow .opener .hpic img{height:3em;width:auto;max-width:80%}
 .tsx-flow p.pic{text-align:center;text-indent:0;margin:.6em 0;break-inside:avoid}.tsx-flow img{max-width:100%;height:auto}
 .tsx-flow blockquote{margin:.5em 1.4em;text-align:${d.justify ? 'justify' : 'left'}}
 .tsx-flow h3.sub{font:600 1em/1.3 ${fam(t.head)};text-align:center;margin:1em 0 .5em;break-after:avoid}

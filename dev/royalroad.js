@@ -32,13 +32,17 @@ window.UnwipRR = (function () {
     parchment: { name: 'Parchment note', td: 'border: 1px solid #a07a46; background-color: #f4e7cc; color: #3b2a14; padding: 10px 14px; font-family: Georgia, serif;', note: 'Old paper and a serif font, for fantasy without the game screen.' },
     steel: { name: 'Steel panel', td: 'border: 2px solid #5d6b7a; border-top: 6px solid #5d6b7a; background-color: #e9edf1; color: #1b232c; padding: 8px 12px;', note: 'Grey panel with a heavy top edge, like a status window.' },
     dashed: { name: 'Dashed outline', td: 'border: 2px dashed #8a8f98; padding: 8px 12px;', note: 'A dashed line and no colours, so it suits light and dark themes.' },
-    auto: { name: 'Matched to each message', td: '', note: 'Each box picks a look from its first message: warnings red, quests and rewards gold, skills and spells purple, level-ups green, items on parchment, anything else blue.' }
+    auto: { name: 'Matched to each message', td: '', note: 'Each box picks a look from its first message: warnings red, quests and rewards gold, skills and spells purple, level-ups green, items on parchment, anything else blue.' },
+    book: { name: 'The look from my book', td: '', note: 'The box look chosen in Settings › LitRPG, in the plain borders, colours and fonts Royal Road keeps. With the standard blue box chosen there, this is the blue box.' },
   };
   // "Matched to each message": the first message in a box decides its look
   const AUTO = [[/warning|alert|danger|error|critical|caution|failed|death|dead|damage/i, 'alert'], [/quest|mission|objective|reward|title earned|achievement/i, 'gold'],
     [/skill|spell|ability|mana|magic|class/i, 'arcane'], [/level ?up|levelled|leveled|level \d|evolution|rank up/i, 'terminal'], [/item|loot|obtained|inventory|equipment|gold coin/i, 'parchment']];
   const autoLook = h => { const t = String(h || '').replace(/<[^>]+>/g, ''); const m = AUTO.find(([re]) => re.test(t)); return LOOKS[m ? m[1] : 'blue']; };
-  const DEF = { look: 'rr', center: false, brackets: true, title: false, pics: true };
+  // sceneLink / headLink: where the writer's scene break and header pictures are hosted (Royal Road only shows pictures
+  // added by link), pasted once per book
+  const DEF = { look: 'rr', center: false, brackets: true, title: false, pics: true, sceneLink: '', headLink: '' };
+  const link = v => { const s = String(v || '').trim(); return /^https:\/\/[^\s"'<>]+$/.test(s) ? s : ''; };
   const opts = () => Object.assign({}, DEF, (S.project && S.project.rrCopy) || {});
 
   const text = b => b.runs.map(r => r.br ? '\n' : (r.text || '')).join('');
@@ -67,7 +71,9 @@ window.UnwipRR = (function () {
     const Lit = window.UnwipLitRPG, mode = Lit ? Lit.shortStyle() : 'full';
     const flush = () => {
       if (!sys) return;
-      const L = o.look === 'auto' ? autoLook(sys[0]) : L0;
+      // "The look from my book": the look chosen in Settings › LitRPG, in the plain styles Royal Road keeps (sysbox.js)
+      const Box = window.UnwipSysBox, mine = o.look === 'book' && Box && Box.rrCell(sysT[0]);
+      const L = mine ? { td: mine } : o.look === 'auto' ? autoLook(sys[0]) : (o.look === 'book' ? LOOKS.blue : L0);
       // a short message on its own (Settings › LitRPG): a box that fits the words, or just bold
       const short = mode !== 'full' && sys.length === 1 && Lit.isShort(sysT[0], '', '');
       if (short && mode === 'plain') { out.push(`<p${o.center ? ' style="text-align: center;"' : ''}><strong>${sys[0]}</strong></p>`); sys = null; sysT = []; return; }
@@ -76,6 +82,7 @@ window.UnwipRR = (function () {
       sys = null; sysT = [];
     };
     if (o.title && title) { out.push(`<h2>${esc(title)}</h2>`); plain.push(title, ''); }
+    if (link(o.headLink)) out.push(`<p style="text-align: center;"><img src="${esc(link(o.headLink))}" alt=""></p>`);
     for (const b of blocks) {
       const t = text(b);
       const hasPic = b.runs.some(r => r.img);
@@ -85,12 +92,12 @@ window.UnwipRR = (function () {
         systems++;
         let runs = b.runs;
         if (!o.brackets) {                                               // [Level Up!] -> Level Up!, and [a] [b] side by side -> a · b
-          runs = runs.map(r => r.text ? { ...r, text: r.text.replace(/\]\s*\[/g, ' · ').replace(/\[\s*/g, '').replace(/\s*\]/g, '') } : r);
+          runs = runs.map(r => r.text ? { ...r, text: SYS.strip(r.text, t) } : r);
         }
         (sys = sys || []).push(runsHTML(runs, notes, pics)); sysT.push(t); plain.push(t.trim()); continue;
       }
       flush();
-      if (!hasPic && BREAK.test(t)) { out.push(`<p style="text-align: center;">${esc(t.trim())}</p>`); plain.push('', t.trim(), ''); continue; }
+      if (!hasPic && BREAK.test(t)) { out.push(link(o.sceneLink) ? `<p style="text-align: center;"><img src="${esc(link(o.sceneLink))}" alt="${esc(t.trim())}"></p>` : `<p style="text-align: center;">${esc(t.trim())}</p>`); plain.push('', t.trim(), ''); continue; }
       if (hasPic && !o.pics) { const rest = b.runs.filter(r => !r.img); if (!text({ runs: rest }).trim()) { b.runs.filter(r => r.img).forEach(r => pics.push(r.img)); continue; } }
       out.push(`<p${alignOf(b)}>${runsHTML(b.runs, notes, pics)}</p>`); plain.push(t.trim());
     }
@@ -132,6 +139,10 @@ window.UnwipRR = (function () {
           <label class="check"><input type="checkbox" id="rr-brackets" ${o.brackets ? 'checked' : ''}> Keep the [brackets] inside boxes</label>
           <label class="check"><input type="checkbox" id="rr-title" ${o.title ? 'checked' : ''}> Put the chapter title at the top</label>
           <label class="check"><input type="checkbox" id="rr-pics" ${o.pics ? 'checked' : ''}> Mark where pictures go</label>
+          <details class="rr-links" ${o.sceneLink || o.headLink ? 'open' : ''}><summary>Scene break and header pictures</summary>
+            <div class="field"><label>Link to your scene break picture</label><input type="url" id="rr-scenelink" value="${esc(o.sceneLink || '')}" placeholder="https://…" spellcheck="false" autocapitalize="off"></div>
+            <div class="field"><label>Link to your header picture</label><input type="url" id="rr-headlink" value="${esc(o.headLink || '')}" placeholder="https://…" spellcheck="false" autocapitalize="off"></div>
+            <div class="hint">Royal Road only shows pictures added by link. Upload the picture to an image host once, paste its link here, and every scene break in this book goes across as that picture. Leave empty to keep the characters. Kept with this book.</div></details>
           <div class="rr-title-copy"><span>Chapter title for Royal Road’s title box:</span> <b>${esc(title)}</b> <button class="btn small ghost" type="button" id="rr-copy-title">Copy title</button></div>
           <div class="rr-stats" id="rr-stats"></div>
           <div class="rr-acts"><button class="btn primary" type="button" id="rr-copy">Copy for Royal Road</button><button class="btn" type="button" id="rr-code">Copy HTML code</button><button class="btn ghost hidden" type="button" id="rr-savepics">Save the pictures…</button></div>
@@ -147,11 +158,15 @@ window.UnwipRR = (function () {
           <textarea class="rr-codebox" id="rr-codebox" readonly rows="6" aria-label="HTML code" spellcheck="false"></textarea></div>
       </div>`;
     let cur = null;
-    const read = () => ({ look: $('#rr-look', body).value, center: $('#rr-center', body).checked, brackets: $('#rr-brackets', body).checked, title: $('#rr-title', body).checked, pics: $('#rr-pics', body).checked });
+    const read = () => ({ look: $('#rr-look', body).value, center: $('#rr-center', body).checked, brackets: $('#rr-brackets', body).checked, title: $('#rr-title', body).checked, pics: $('#rr-pics', body).checked, sceneLink: link($('#rr-scenelink', body).value), headLink: link($('#rr-headlink', body).value) });
     const render = () => {
       const oo = read();
       cur = build(JSON.parse(JSON.stringify(blocks)), oo, title);
-      $('#rr-prev', body).innerHTML = cur.html;
+      // the preview doesn't fetch the linked pictures (nothing is loaded from the internet here): it says where they go.
+      // Done on a parsed copy that never loads anything, before it reaches the page.
+      const pv = new DOMParser().parseFromString(cur.html, 'text/html');
+      pv.querySelectorAll('img[src^="https://"]').forEach(im => { const s = pv.createElement('em'); s.textContent = im.getAttribute('alt') ? '[your scene break picture]' : '[your header picture]'; im.replaceWith(s); });
+      $('#rr-prev', body).innerHTML = pv.body.innerHTML;
       $('#rr-prev', body).classList.toggle('rr-own', oo.look === 'rr');
       $('#rr-codebox', body).value = cur.html;
       $('#rr-look-note', body).textContent = LOOKS[oo.look].note;
@@ -164,7 +179,7 @@ window.UnwipRR = (function () {
       $('#rr-which', body).textContent = styled ? 'Colours and centring only come through Royal Road’s source code view, so use Copy HTML code. A normal paste keeps the boxes but drops their colours.' : 'A normal paste keeps these boxes. Copy HTML code works too.';
     };
     const remember = async () => { try { S.project.rrCopy = read(); U.scheduleMeta(); } catch {} };
-    body.addEventListener('change', e => { if (e.target.closest('#rr-look, .check')) { render(); remember(); } });
+    body.addEventListener('change', e => { if (e.target.closest('#rr-look, .check, #rr-scenelink, #rr-headlink')) { render(); remember(); } });
     $$('[data-th]', body).forEach(c => c.onclick = () => { $$('[data-th]', body).forEach(x => x.classList.toggle('on', x === c)); $('#rr-prev', body).classList.toggle('rr-dark', c.dataset.th === 'dark'); });
     $('#rr-copy', body).onclick = async () => { await api.clipboardWrite(cur.html, cur.plain); U.toast('Copied. Paste it into Royal Road’s chapter editor.'); };
     $('#rr-code', body).onclick = async () => { const ok = await copyCode(cur.html, $('#rr-codebox', body)); U.toast(ok ? 'HTML code copied. Paste it into the editor’s source code view.' : 'Select the code under the preview and copy it (Ctrl+C).', ok ? '' : 'warn'); };

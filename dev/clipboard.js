@@ -301,7 +301,23 @@
   const SCENE_BREAK = /^\s*((\*|#|~|•|·)\s*){1,5}\s*$/;
   // a LitRPG [system message]: the whole paragraph is [one message] (or [a] [b] side by side). One rule for the boxes
   // while writing (litrpg.js), the EPUB (epub.js) and the Royal Road copy (royalroad.js), so they always agree.
-  const SYSMSG = /^\s*\[[^\[\]]*(\][^\[\]]*\[[^\[\]]*)*\]\s*$/;
+  // Square brackets always count. Other bracket styles count when ticked in Settings › LitRPG, for the open book
+  // (project.litBox.brackets) or as the starting choice (settings.litrpg.brackets), owner 21 Dec; a paragraph uses one style, never a mix. SYSMSG is used like a pattern (.test) everywhere.
+  const SYS_PAIRS = { sq: ['[', ']'], lent: ['【', '】'], dangle: ['《', '》'], corner: ['「', '」'], angle: ['<', '>'], curly: ['{', '}'], guil: ['«', '»'], wsq: ['⟦', '⟧'] };
+  const SYS_RE = { sq: /^\s*\[[^\[\]]*(\][^\[\]]*\[[^\[\]]*)*\]\s*$/ };
+  const sysEsc = c => c.replace(/[\\\]\[{}^$.*+?()|<>-]/g, '\\$&');
+  const sysRe = k => SYS_RE[k] || (SYS_RE[k] = (([o, c]) => new RegExp(`^\\s*${o}[^${o}${c}]*(${c}[^${o}${c}]*${o}[^${o}${c}]*)*${c}\\s*$`))(SYS_PAIRS[k].map(sysEsc)));
+  const sysOn = () => { try { const U = window.__unwip, lb = U.S.project && U.S.project.litBox, b = lb && Array.isArray(lb.brackets) ? lb.brackets : U.S.settings.litrpg.brackets; if (Array.isArray(b)) { const ok = b.filter(k => SYS_PAIRS[k]); if (ok.length) return ok.includes('sq') ? ok : ['sq', ...ok]; } } catch {} return ['sq']; };
+  const sysWhich = t => { const s = String(t == null ? '' : t); return sysOn().find(k => sysRe(k).test(s)) || ''; };
+  const SYSMSG = {
+    test: t => !!sysWhich(t), which: sysWhich, pairs: SYS_PAIRS,
+    // [a] [b] side by side in one paragraph
+    multi: t => { const k = sysWhich(t); if (!k) return false; const [o, c] = SYS_PAIRS[k].map(sysEsc); return new RegExp(`${c}\\s*${o}`).test(String(t).trim()); },
+    // the words without the outer brackets
+    inner: t => { const k = sysWhich(t), s = String(t == null ? '' : t).trim(); return k ? s.slice(SYS_PAIRS[k][0].length, s.length - SYS_PAIRS[k][1].length).trim() : s; },
+    // every bracket of the paragraph's style taken off; side-by-side messages joined with a dot (the Royal Road copy)
+    strip: (text, of) => { const k = sysWhich(of == null ? text : of) || 'sq'; const [o, c] = SYS_PAIRS[k].map(sysEsc); return String(text).replace(new RegExp(`${c}\\s*${o}`, 'g'), ' · ').replace(new RegExp(`${o}\\s*`, 'g'), '').replace(new RegExp(`\\s*${c}`, 'g'), ''); }
+  };
 
   function toExportHTML(blocks, S, opts = {}) {
     // optional font swap (e.g. fonts Google Docs doesn't have -> closest one it does)

@@ -3005,9 +3005,17 @@
     let html = Clip.exportFromBlocks(blocks, g.style, { pageBreaks: true }).html;
     // Kindle / EPUB: [system messages] as boxes, as the EPUB will have them (Settings › LitRPG). The preview used to
     // leave them as plain brackets whatever the setting said.
-    if (fmt === 'ebook') html = ebookSysBoxes(html);
+    if (fmt === 'ebook') html = ebookScenePics(ebookSysBoxes(html));
     // in the preview, "new page" means "new column"
     return html.replace(/page-break-before: always; break-before: page/g, 'break-before: column');
+  }
+  // Kindle / EPUB preview: scene breaks as the book's scene break picture, as the EPUB will have them (ornaments.js)
+  function ebookScenePics(html) {
+    const O = window.UnwipOrnaments, d = TS ? bookDesign() : null, src = O && d ? O.url(d.sceneImg) : '';
+    if (!src) return html;
+    const box = document.createElement('div'); box.innerHTML = html;
+    box.querySelectorAll('p').forEach(p => { const t = p.textContent || ''; if (!t.trim() || !Clip.SCENE_BREAK.test(t) || p.querySelector('img')) return; p.innerHTML = `<img src="${esc(src)}" alt="" style="width:${O.ebookWidth(d.sceneImg)}%;height:auto">`; p.style.textAlign = 'center'; p.style.textIndent = '0'; });
+    return box.innerHTML;
   }
   function ebookSysBoxes(html) {
     const L = S.settings.litrpg, Lit = window.UnwipLitRPG;
@@ -3021,6 +3029,9 @@
       const t = p.textContent || ''; if (!Lit.isSys(t)) return;
       const short = mode !== 'full' && Lit.isShort(t, ps[i - 1] ? ps[i - 1].textContent : '', ps[i + 1] ? ps[i + 1].textContent : '');
       if (short && mode === 'plain') { p.style.cssText += ';text-indent:0;margin:.5em 1.2em;font-weight:bold;'; return; }
+      // a chosen look (sysbox.js), the same box the EPUB gets
+      const Box = window.UnwipSysBox, boxed = Box && Box.active() ? Box.ebookHTML(t, p.innerHTML, { short: short ? 'fit' : '', plainRuns: !p.querySelector('b, i, u, strong, em, img, sup, a') }) : '';
+      if (boxed) { const d = document.createElement('div'); d.innerHTML = boxed; p.replaceWith(d.firstChild); return; }
       p.style.cssText += ';' + FULL + (short ? 'display:table;margin-right:auto;' : '');
       p.querySelectorAll('[style]').forEach(x => { x.style.fontFamily = ''; x.style.fontSize = ''; });   // the box's own monospace, as in the EPUB
       if (!short && ps[i - 1] && Lit.isSys(ps[i - 1].textContent)) p.style.cssText += 'margin-top:-.45em;border-top:0;';
@@ -3192,6 +3203,8 @@
     function renderOptions() {
       const o = $('#pv-opts', back), a = $('#pv-actions', back), note = $('#pv-note', back);
       // ★ marks the values publishers treat as standard
+      // the scene break and header picture buttons: a small view of the picture, or "None"
+      const picBtn = v => { const O = window.UnwipOrnaments, u = O ? O.url(v) : ''; return u ? `<img src="${esc(u)}" alt=""><span>${esc(O.label(v))}</span>` : '<span>None</span>'; };
       const sel = (id, opts, cur, label, std = []) => `<div class="field"><label>${label}</label><select id="${id}">${opts.map(v => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${v}${std.map(String).includes(String(v)) ? '  ★ standard' : ''}</option>`).join('')}</select></div>`;
       if (PV.format === 'paperback') {
         const d = bookDesign(), t = TS.resolved(d);
@@ -3203,6 +3216,7 @@
           `<div class="pv-row">${sel('pv-bsize', ['Theme', 10, 10.5, 11, 11.5, 12, 13], d.size || 'Theme', 'Text size (pt)')}${sel('pv-bline', ['Theme', 1.25, 1.3, 1.35, 1.4, 1.5], d.leading || 'Theme', 'Line spacing')}</div>` +
           `<div class="pv-row">${fsel('pv-bfont', d.bodyFont, 'Text font', t.body)}${fsel('pv-hfont', d.headFont, 'Heading font', THEMEHEAD(d))}</div>` +
           sel('pv-scene', TS.SCENES.map(x => x === 'theme' ? `Theme (${t.scene})` : x), d.scene === 'theme' ? `Theme (${t.scene})` : d.scene, 'Scene breaks') +
+          (window.UnwipOrnaments ? `<div class="pv-pics"><div class="field"><label>Scene break picture</label><button class="btn pv-pic" type="button" id="pv-scenepic">${picBtn(d.sceneImg)}</button></div><div class="field"><label>Chapter header picture</label><button class="btn pv-pic" type="button" id="pv-headpic">${picBtn(d.headImg)}</button></div></div>` : '') +
           `<div class="pv-checks">` +
           chk('pv-recto', d.recto, 'Chapters start on a right-hand page', 'How printed novels do it. May add a blank page before some chapters.') +
           chk('pv-drop', t.drop, 'Drop capitals') + chk('pv-lead', t.lead, 'Small capitals on the first line') +
@@ -3215,7 +3229,8 @@
         const gut = PV.book ? PV.book.geo.gutter : 0.5;
         note.textContent = `Print-ready interior for Amazon KDP, IngramSpark and other printers: fonts are embedded, chapters open on right-hand pages, and the inside margin (${gut} in) is sized for ${PV.book ? fmt(PV.book.pages.length) : 'this many'} pages. What you see here is exactly what prints.`;
             } else if (PV.format === 'ebook') {
-        o.innerHTML = sel('pv-device', Object.keys(DEVICES), PV.device, 'Device') + sel('pv-esize', ['Small', 'Medium', 'Large'], { 10: 'Small', 12: 'Medium', 14: 'Large' }[PV.ebookSize], 'Reader text size');
+        const d = TS ? bookDesign() : {};
+        o.innerHTML = sel('pv-device', Object.keys(DEVICES), PV.device, 'Device') + sel('pv-esize', ['Small', 'Medium', 'Large'], { 10: 'Small', 12: 'Medium', 14: 'Large' }[PV.ebookSize], 'Reader text size') + (TS && window.UnwipOrnaments ? `<div class="pv-pics"><div class="field"><label>Scene break picture</label><button class="btn pv-pic" type="button" id="pv-scenepic">${picBtn(d.sceneImg)}</button></div><div class="field"><label>Chapter header picture</label><button class="btn pv-pic" type="button" id="pv-headpic">${picBtn(d.headImg)}</button></div></div>` : '');
         a.innerHTML = `<button class="btn primary" data-a="epub">Export EPUB</button>`;
         note.textContent = 'E-books have no fixed pages: readers pick their own font and size. This shows a typical screen. The EPUB works with Kindle (Send to Kindle or upload to KDP), Apple Books, Kobo and Google Play. Open it in Amazon’s free Kindle Previewer to see exactly how Kindle shows it.';
       } else {
@@ -3229,6 +3244,10 @@
       }
       const on = (id, fn) => { const el = $('#' + id, back); if (el) el.onchange = fn; };
       const des = patch => { setDesignQuiet(patch); renderOptions(); rebuildBook(); };
+      // scene break and chapter header pictures (ornaments.js): the same two buttons for the paperback and the e-book
+      const pickPic = (id, key, title, hint, none) => { const b = $('#' + id, back); if (b) b.onclick = async () => { const v = await window.UnwipOrnaments.pick({ title, hint, noneLabel: none, current: bookDesign()[key] }); if (v === undefined) return; setDesignQuiet({ [key]: v }); renderOptions(); if (PV.format === 'paperback') rebuildBook(); else relayout(true); }; };
+      pickPic('pv-scenepic', 'sceneImg', 'Scene break picture', 'Shown wherever your book has a scene break, in the print book and the e-book. Your chapters keep their * * * as typed.', 'Use the characters');
+      pickPic('pv-headpic', 'headImg', 'Chapter header picture', 'Shown above each chapter’s heading, in the print book and the e-book.', 'No header picture');
       on('pv-trim', e => des({ trim: e.target.value }));
       on('pv-bsize', e => des({ size: e.target.value === 'Theme' ? 0 : +e.target.value }));
       on('pv-bline', e => des({ leading: e.target.value === 'Theme' ? 0 : +e.target.value }));
@@ -3367,6 +3386,7 @@
         if (!S.project.epubId) { S.project.epubId = 'urn:uuid:' + crypto.randomUUID(); scheduleMeta(); }
         const bk = S.project.book || {};
         const typeset = TS ? { t: TS.resolved(bookDesign()), d: bookDesign(), book: bk } : null;
+        if (typeset && window.UnwipOrnaments) await window.UnwipOrnaments.ready([typeset.d.sceneImg, typeset.d.headImg]);   // their PNG files for the EPUB
         const { bytes, chapters } = window.FolioEPUB.build({ blocks: PV.blocks, style: S.project.style, title: PV.scope === 'doc' ? name : (bk.title || name), author: bk.author || settings.author || '', lang, id: S.project.epubId, typeset: PV.scope === 'doc' ? null : typeset, systemBoxes: !!(S.settings.litrpg && S.settings.litrpg.on && S.settings.litrpg.ebook), systemShort: window.UnwipLitRPG ? window.UnwipLitRPG.shortStyle() : 'full' });
         const p = await api.exportBinary(bytes, name, 'epub', 'EPUB e-book');
         if (p) window.UnwipStart && window.UnwipStart.done('export');
@@ -4578,16 +4598,33 @@
     const at = idx => { for (let k = nodes.length - 1; k >= 0; k--) if (idx >= nodes[k].start) return [nodes[k].node, idx - nodes[k].start]; return [nodes[0].node, 0]; };
     const r = document.createRange(); const [a, ao] = at(m.index); const [b, bo] = at(m.index + m[0].length);
     r.setStart(a, ao); r.setEnd(b, bo);
-    editor.focus(); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-    const rect = r.getBoundingClientRect(), w = editorWrap.getBoundingClientRect();
-    editorWrap.scrollTop += rect.top - w.top - w.height * 0.35;
-    if (hasHighlights) { CSS.highlights.set('rv-focus', new Highlight(r)); clearTimeout(jumpTo.t); jumpTo.t = setTimeout(() => CSS.highlights.delete('rv-focus'), 1800); }
+    // iPhone (owner, 21 Dec): the word wasn't shown. Focusing the page scrolled back to where the cursor had been, and
+    // iOS draws a chosen word in faint grey. So, as the iPad-safe jump in Revise does (jumpTo): choose first, focus
+    // without scrolling, then scroll to it, again once the screen has settled. On a touch screen the cursor goes just
+    // after the word (no grey block, no Cut/Copy menu); everywhere the word is marked in yellow for a few seconds.
+    const touch = navTouch(), pick = r.cloneRange(); if (touch) pick.collapse(false);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(pick);
+    try { editor.focus({ preventScroll: true }); } catch { editor.focus(); }
+    if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) { const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(pick); }
+    const go = () => { const rect = r.getBoundingClientRect(), w = editorWrap.getBoundingClientRect(); if (!rect.height) return; if (editorWrap.scrollHeight > editorWrap.clientHeight + 2) editorWrap.scrollTop += rect.top - w.top - w.height * 0.35; else { const p = r.startContainer.parentElement; if (p) p.scrollIntoView({ block: 'center' }); } };
+    go(); requestAnimationFrame(go); clearTimeout(selectMatch.t2); selectMatch.t2 = setTimeout(go, 350);
+    markFound(r);
     return true;
+  }
+  // the found word in yellow for a few seconds: a highlight where the browser has them, or the paragraph's box where not
+  function markFound(r) {
+    clearTimeout(markFound.t); $$('.found-box').forEach(e => e.classList.remove('found-box'));
+    if (hasHighlights) { try { CSS.highlights.set('unwip-found', new Highlight(r)); } catch {} }
+    else { const p = r.startContainer.parentElement && r.startContainer.parentElement.closest('#editor > *'); if (p) p.classList.add('found-box'); }
+    markFound.t = setTimeout(() => { try { CSS.highlights.delete('unwip-found'); } catch {} $$('.found-box').forEach(e => e.classList.remove('found-box')); }, 4000);
   }
   async function goToMatch(docId, q, opts, n) {
     if (S.view !== 'write') setView('write');
     if (S.docId !== docId) await openDoc(docId);
-    setTimeout(() => selectMatch(searchRegex(q, opts), n), 30);
+    // a phone shows the chapter list or the page, not both: show the page the word is on (owner, 21 Dec: tapping a
+    // result from the chapter list opened the chapter behind the list, so nothing seemed to happen)
+    if (window.UnwipMobile && document.documentElement.classList.contains('m-view-binder')) window.UnwipMobile.showPage();
+    setTimeout(() => selectMatch(searchRegex(q, opts), n), 90);
   }
 
   async function openSearch(tab = 'search', preset = '') {
@@ -5370,7 +5407,7 @@
   })();
 
   // test hooks (used by the automated checks, harmless otherwise)
-  window.__unwip = { sendDocToDocs, renameBook, safeRestart, weekSoFar, fmtToggle, fmtShown, startRename, typewriterActive, moveNodeTo, moveToTrash, moveToDialog, moveOut, navGo, navState: () => ({ back: NAV.back.map(x => x.id), fwd: NAV.fwd.map(x => x.id), show: NAV.show }), goneCheck, setGoneGap: ms => { goneGap = ms; },
+  window.__unwip = { pvBook: () => PV.book, sendDocToDocs, renameBook, safeRestart, weekSoFar, fmtToggle, fmtShown, startRename, typewriterActive, moveNodeTo, moveToTrash, moveToDialog, moveOut, navGo, navState: () => ({ back: NAV.back.map(x => x.id), fwd: NAV.fwd.map(x => x.id), show: NAV.show }), goneCheck, setGoneGap: ms => { goneGap = ms; },
     editStatuses: () => editStatuses(), folderWords, iconHTML, newTitleFor, statusColor, statusName, statusOptions,   // for corkboard.js
     newEventFrom: seed => editEvent(null, seed), deleteBook: p => deleteBook(p), pageTemplate: root => sheetFor(root) ? sheetTemplate(root) : '<p><br></p>',
     get saveFailing() { return !!troubleRetry; }, pasteContent,

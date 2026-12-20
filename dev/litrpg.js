@@ -38,9 +38,9 @@ window.UnwipLitRPG = (function () {
   const shortStyle = () => (cfg().short === 'fit' || cfg().short === 'plain') ? cfg().short : 'full';
   const isSys = t => SYS.test(t || '');
   // t: the paragraph's text; before/after: the paragraphs next to it (text), to tell a lone message from a block
-  const isShort = (t, before, after) => isSys(t) && String(t).trim().length <= SHORT_MAX && !/\]\s*\[/.test(String(t).trim()) && !isSys(before) && !isSys(after);
+  const isShort = (t, before, after) => isSys(t) && String(t).trim().length <= SHORT_MAX && !SYS.multi(t) && !isSys(before) && !isSys(after);
   function markSys(root) {
-    const on = cfg().on && cfg().look, mode = shortStyle();
+    const on = cfg().on && cfg().look, mode = shortStyle(), Box = window.UnwipSysBox;
     const kids = [...(root || editor).children];
     kids.forEach((p, i) => {
       if (!/^(P|DIV)$/.test(p.tagName)) return;
@@ -51,12 +51,16 @@ window.UnwipLitRPG = (function () {
       const want = { 'lit-sys': is, 'lit-fit': short && mode === 'fit', 'lit-plain': short && mode === 'plain' };
       let changed = false;
       for (const [k, v] of Object.entries(want)) if (v !== p.classList.contains(k)) { p.classList.toggle(k, v); changed = true; }
+      // the kind of message and a skill's own symbol, for the chosen look (sysbox.js); none with the default look
+      const extra = is && Box ? Box.classesFor(p.textContent || '') : [];
+      for (const k of [...p.classList]) if (/^lit-(k|sy)-/.test(k) && !extra.includes(k)) { p.classList.remove(k); changed = true; }
+      for (const k of extra) if (!p.classList.contains(k)) { p.classList.add(k); changed = true; }
       if (changed && !p.className) p.removeAttribute('class');
     });
   }
   let markT = null;
   const markSoon = () => { clearTimeout(markT); markT = setTimeout(() => markSys(), 120); };
-  function apply() { document.body.classList.toggle('litrpg', cfg().on); markSys(); }
+  function apply() { document.body.classList.toggle('litrpg', cfg().on); if (window.UnwipSysBox) window.UnwipSysBox.apply(); markSys(); }
 
   // ---- brackets that close themselves
   const PAIRS = { '[': ']', '{': '}' };
@@ -139,6 +143,49 @@ window.UnwipLitRPG = (function () {
     S.settings = await U.api.setSettings({ snippets: list.filter(([k, t]) => k && t) });
     U.toast('Text shortcuts saved.');
   }
+  // the look of the boxes, your own look, symbols and bracket styles (sysbox.js draws them; owner, 21 Dec)
+  function boxSettings() {
+    const B = window.UnwipSysBox; if (!B) return '';
+    const c = B.cfg(), bk = S.project && S.slug ? (S.project.title || 'this book') : '';
+    const id = B.lookId(), o = B.own(), on = Array.isArray(c.brackets) ? c.brackets : ['sq'], P = window.FolioClip.SYSMSG.pairs;
+    const pill = (group, v, label, cur) => `<button type="button" class="lit-pill ${v === cur ? 'on' : ''}" data-own="${group}" data-v="${v}">${label}</button>`;
+    const ownRows = id !== 'own' ? '' : `<div class="lit-own">
+        <div class="lit-ownrow"><span>Colour</span><button type="button" class="lit-pill ${o.colour === 'kind' ? 'on' : ''}" data-own="colour" data-v="kind">By kind of message</button>${B.SWATCHES.map(h => `<button type="button" class="lit-sw ${o.colour === h ? 'on' : ''}" data-own="colour" data-v="${h}" style="background:${h}" title="${h}" aria-label="Colour ${h}"></button>`).join('')}<label class="lit-any">Any colour <input type="color" data-owncol value="${o.colour === 'kind' ? '#3d6fd1' : o.colour}"></label></div>
+        ${[['frame', 'Frame'], ['corners', 'Corners'], ['fill', 'Fill'], ['letters', 'Letters']].map(([g, l]) => `<div class="lit-ownrow"><span>${l}</span>${B.OWN_OPTS[g].map(([v, t]) => pill(g, v, t, o[g])).join('')}</div>`).join('')}
+      </div>`;
+    const BR = [['sq', 'Square'], ['lent', 'Lenticular'], ['dangle', 'Double angle'], ['corner', 'Corner'], ['angle', 'Angle'], ['curly', 'Curly'], ['guil', 'Guillemets'], ['wsq', 'White square']];
+    return `<div class="field full lit-box"><div class="lit-for">${bk ? `For this book: <b>${esc(bk)}</b>${B.book() ? ` <button type="button" class="link-btn" data-boxreset>Use the starting look instead</button>` : ''}` : 'The starting look for books that haven’t chosen their own. Open a book to choose one for it.'}</div><label>The look of the boxes</label>
+        <select data-boxsel="boxLook">${Object.entries(B.LOOKS).map(([k, L]) => `<option value="${k}" ${id === k ? 'selected' : ''}>${esc(L.name)}</option>`).join('')}</select>
+        <div class="hint">${esc(B.LOOKS[id].note)} Used while you write, in e-books when that is ticked above, and in Copy for Royal Road with “The look from my book”.</div>
+        ${ownRows}
+        <div class="lit-samples">${B.sampleHTML()}</div>
+        <label class="check full"><input type="checkbox" data-box="split" ${c.split !== false ? 'checked' : ''} ${id === 'today' ? 'disabled' : ''}> In e-books, put the heading on its own line (“Level Up” above “You are now Level 5”)</label>
+        <label class="check full"><input type="checkbox" data-box="symbols" ${c.symbols ? 'checked' : ''}> Show a symbol in each box while I write</label>
+        <div class="lit-syms ${c.symbols ? '' : 'hidden'}">
+          ${B.KEYS.map(k => `<button type="button" class="lit-symbtn" data-sym="${k}" title="Change the symbol">${B.symSVG(B.symFor(k), 'currentColor', 18)}<span>${esc(B.KIND_NAMES[k])}</span></button>`).join('')}
+          <label class="check full"><input type="checkbox" data-box="skillSym" ${c.skillSym !== false ? 'checked' : ''}> When a message names a skill from one of my skill trees, use that skill’s own symbol</label>
+          <div class="hint">Symbols show while you write. E-books and the Royal Road copy leave them out.</div>
+        </div>
+        <label>Brackets that make a system message</label>
+        <div class="lit-brs">${BR.map(([k, n]) => `<label class="lit-br ${on.includes(k) || k === 'sq' ? 'on' : ''}"><input type="checkbox" data-br="${k}" ${on.includes(k) || k === 'sq' ? 'checked' : ''} ${k === 'sq' ? 'disabled' : ''}><b>${esc(P[k][0])} ${esc(P[k][1])}</b><span>${n}</span></label>`).join('')}</div>
+        <div class="hint">Square brackets always count. Tick another style only if this book uses it for system messages: a paragraph that is entirely inside those brackets becomes a box.</div>
+      </div>`;
+  }
+  // a book open: its own choice, kept with the book; none open: the starting choice (settings)
+  async function setBox(patch) {
+    if (S.project && S.slug) { S.project.litBox = Object.assign({}, S.project.litBox || {}, patch); U.scheduleMeta(); apply(); return; }
+    await setCfg(patch);
+  }
+  function boxWire(f, draw) {
+    const B = window.UnwipSysBox; if (!B) return;
+    $$('[data-box]', f).forEach(i => i.onchange = async () => { await setBox({ [i.dataset.box]: i.checked }); draw(); });
+    $$('[data-boxsel]', f).forEach(sl => sl.onchange = async () => { await setBox({ [sl.dataset.boxsel]: sl.value }); draw(); });
+    const rs = $('[data-boxreset]', f); if (rs) rs.onclick = () => { delete S.project.litBox; U.scheduleMeta(); apply(); draw(); };
+    $$('[data-own]', f).forEach(b => b.onclick = async () => { await setBox({ own: Object.assign(B.own(), { [b.dataset.own]: b.dataset.v }) }); draw(); });
+    const col = $('[data-owncol]', f); if (col) col.onchange = async () => { await setBox({ own: Object.assign(B.own(), { colour: col.value }) }); draw(); };
+    $$('[data-sym]', f).forEach(b => b.onclick = async () => { if (!window.UnwipSymbols) return; const k = await window.UnwipSymbols.pick({ id: 'sysbox', title: `A symbol for: ${B.KIND_NAMES[b.dataset.sym]}`, current: B.symFor(b.dataset.sym) }); if (k) { await setBox({ symFor: Object.assign({}, B.cfg().symFor || {}, { [b.dataset.sym]: k }) }); draw(); } });
+    $$('[data-br]', f).forEach(i => i.onchange = async () => { const on = $$('[data-br]', f).filter(x => x.checked).map(x => x.dataset.br); await setBox({ brackets: on.includes('sq') ? on : ['sq', ...on] }); draw(); });
+  }
   function settingsSection(host) {
     const f = host.querySelector('#s-litrpg'); if (!f) return;
     const draw = () => {
@@ -149,11 +196,13 @@ window.UnwipLitRPG = (function () {
           <label class="check full"><input type="checkbox" data-lit="look" ${c.look ? 'checked' : ''}> Show [system messages] as boxes while I write (the book keeps plain brackets)</label>
           <label class="check full"><input type="checkbox" data-lit="ebook" ${c.ebook ? 'checked' : ''}> Make [system messages] boxes in e-books too (EPUB and Kindle; Word and print keep plain brackets)</label>
           <div class="field full"><label>A short message on its own, like [I am]</label><select data-litsel="short">${[['full', 'Full-width box, like the rest'], ['fit', 'Box that fits the words'], ['plain', 'No box, just bold [brackets]']].map(([v, l]) => `<option value="${v}" ${shortStyle() === v ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="hint">Several messages in a row, like a status screen, always get the full box. Used while you write, in e-books and in the Royal Road copy.</div></div>
+          ${boxSettings()}
           <div class="field"><label>Stats, skills and items in the book</label><button class="btn" type="button" id="lit-ledger">LitRPG ledger…</button></div>
         </div>
         <div class="field"><label>Shortcuts like ;lvl → [Level Up! …]</label><button class="btn" type="button" id="lit-sn">Text shortcuts… (${snippets().length})</button></div>`;
       $$('[data-lit]', f).forEach(i => i.onchange = async () => { const patch = { [i.dataset.lit]: i.checked }; if (i.dataset.lit === 'on' && i.checked && !(S.settings && Array.isArray(S.settings.snippets))) S.settings = await U.api.setSettings({ snippets: STARTER }); await setCfg(patch); draw(); });
       $$('[data-litsel]', f).forEach(sl => sl.onchange = () => setCfg({ [sl.dataset.litsel]: sl.value }));
+      boxWire(f, draw);
       $('#lit-sn', f).onclick = async () => { await shortcutsDialog(); draw(); };
       const lg = $('#lit-ledger', f); if (lg) lg.onclick = () => { const m = f.closest('.modal-back'); if (m) m.querySelector('.m-foot .btn').click(); window.UnwipLedger && window.UnwipLedger.open(); };
     };

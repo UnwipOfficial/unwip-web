@@ -57,6 +57,9 @@ window.FolioEPUB = (function () {
     IMAGES.push({ src, name, data, mime: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) });
     return name;
   }
+  // a scene break or header picture as a PNG file in the book; null when there is none or its PNG isn't made yet
+  // (app.js makes them with UnwipOrnaments.ready before building)
+  function picFile(raw, head) { const O = window.UnwipOrnaments; if (!raw || !O) return null; const f = imageFile(O.png(raw)); return f ? { f, w: O.ebookWidth(raw, head) } : null; }
   function runsXHTML(runs, notes) {
     return runs.map(r => {
       if (r.br) return '<br/>';
@@ -96,6 +99,9 @@ window.FolioEPUB = (function () {
     const num = ch.numbered && t.number !== 'none' ? `${t.label ? t.label + ' ' : ''}${window.UnwipTypeset ? window.UnwipTypeset.numberText(ch.n, t) : words(ch.n)}` : '';
     const title = ch.hidden ? '' : (ch.title || (!num ? ch.raw || '' : ''));
     if (!num && !title) return '';
+    // a header picture above the chapter heading (ornaments.js), in place of the small ornament character
+    const hp = picFile(t.headRaw, true), head = hp ? `<p class="orn"><img src="images/${hp.f}" alt="" style="width:${hp.w}%"/></p>` : '';
+    if (hp) return !title ? `<div class="opener">${head}<h1 class="num">${x(num)}</h1></div>\n` : `<div class="opener">${head}${num ? `<p class="num">${x(num)}</p>` : ''}<h1>${x(title)}</h1></div>\n`;
     // no title of its own: the number line is the heading (said once; Kindle showed "Chapter One" twice before)
     if (!title) return `<div class="opener"><h1 class="num">${x(num)}</h1>${t.orn ? `<p class="orn">${x(t.orn)}</p>` : ''}</div>\n`;
     return `<div class="opener">${num ? `<p class="num">${x(num)}</p>` : ''}${t.orn ? `<p class="orn">${x(t.orn)}</p>` : ''}<h1>${x(title)}</h1></div>\n`;
@@ -104,7 +110,7 @@ window.FolioEPUB = (function () {
   const SYSMSG = window.FolioClip.SYSMSG;
   let sysBoxes = false, sysShort = 'full';
   // a short message on its own gets a box that fits the words, or no box (Settings › LitRPG); a run of them keeps the box
-  const lone = (L, i) => { const t = k => L[k] ? L[k].runs.map(r => r.text || '').join('') : ''; const s = t(i).trim(); return s.length <= 70 && !/\]\s*\[/.test(s) && !SYSMSG.test(t(i - 1)) && !SYSMSG.test(t(i + 1)); };
+  const lone = (L, i) => { const t = k => L[k] ? L[k].runs.map(r => r.text || '').join('') : ''; const s = t(i).trim(); return s.length <= 70 && !SYSMSG.multi(s) && !SYSMSG.test(t(i - 1)) && !SYSMSG.test(t(i + 1)); };
   function chapterXHTML(ch, lang, T) {
     let body = T ? openerXHTML(ch, T) : '', afterBreak = true, firstPara = !!T;
     const notes = [];
@@ -115,8 +121,11 @@ window.FolioEPUB = (function () {
       if (!text.trim() && !hasImg) continue;         // blank lines: e-readers handle spacing themselves
       if (hasImg) { body += `<div class="pic" style="text-align:${b.align === 'left' ? 'left' : b.align === 'right' ? 'right' : 'center'}">${runsXHTML(b.runs, notes)}</div>\n`; afterBreak = true; continue; }
       if (/^h[1-3]$/.test(b.tag)) { body += `<${b.tag}>${runsXHTML(b.runs, notes)}</${b.tag}>\n`; afterBreak = true; continue; }
-      if (sysBoxes && SYSMSG.test(text)) { const k = sysShort !== 'full' && lone(L, L.indexOf(b)) ? (sysShort === 'fit' ? 'sys fit' : 'sysplain') : 'sys'; body += `<p class="${k}">${runsXHTML(b.runs, notes)}</p>\n`; afterBreak = true; firstPara = false; continue; }
-      if (SCENE.test(text)) { body += `<p class="scene">${x(T ? (T.t.scene === 'blank line' ? ' ' : T.t.scene) : text.trim())}</p>\n`; afterBreak = true; continue; }
+      if (sysBoxes && SYSMSG.test(text)) { const k = sysShort !== 'full' && lone(L, L.indexOf(b)) ? (sysShort === 'fit' ? 'sys fit' : 'sysplain') : 'sys';
+        // a chosen look (sysbox.js): its own box, with the heading on its own line when the message is plain words
+        const Box = window.UnwipSysBox, boxed = k !== 'sysplain' && Box && Box.active() ? Box.ebookHTML(text, runsXHTML(b.runs, notes), { short: k === 'sys fit' ? 'fit' : '', plainRuns: b.runs.every(r => !r.img && r.fn === undefined && !r.bold && !r.italic && !r.underline && !r.strike) }) : '';
+        if (boxed) { body += boxed + '\n'; afterBreak = true; firstPara = false; continue; } body += `<p class="${k}">${runsXHTML(b.runs, notes)}</p>\n`; afterBreak = true; firstPara = false; continue; }
+      if (SCENE.test(text)) { const pic = T ? picFile(T.t.sceneRaw) : null; body += pic ? `<p class="scene"><img src="images/${pic.f}" alt="* * *" style="width:${pic.w}%"/></p>\n` : `<p class="scene">${x(T ? (T.t.scene === 'blank line' ? ' ' : T.t.scene) : text.trim())}</p>\n`; afterBreak = true; continue; }
       if (firstPara) {   // the opening paragraph of a chapter: drop cap and small capitals, as in the print book
         firstPara = false;
         let runs = b.runs.map(r => ({ ...r }));
