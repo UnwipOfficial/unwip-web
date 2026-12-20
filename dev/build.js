@@ -197,7 +197,40 @@ window.UnwipBuild = (function () {
     document.title = on ? (cur && cur.title || 'Build') + ' — Unwip' : 'Unwip — Write to finish';
   }
   function saved(t) { const el = $('#bd-saved'); if (el) el.textContent = t; }
-  function changed() { if (!cur) return; saved('Saving…'); clearTimeout(saveT); saveT = setTimeout(saveNow, 600); creditSoon(); }
+  function changed() { if (!cur) return; saved('Saving…'); clearTimeout(saveT); saveT = setTimeout(saveNow, 600); creditSoon(); histSoon(); }
+  // ---- Undo and Redo for every Build tool (owner, 20 Dec: an iPad has no Ctrl+Z without a keyboard, and only the map
+  // and the sigil had buttons). Build keeps a picture of the piece (its name and its data) each time it settles after a
+  // change; Undo puts the one before back and opens the tool on it again. A tool with finer steps and buttons of its own (the
+  // sigil) says so with ownUndo, and Build leaves it to them. Nothing here is saved: the history lives only
+  // while the piece is open.
+  let hist = [], hi = -1, histT = null, histBusy = false;
+  const histSnap = () => JSON.stringify({ t: cur.title || '', d: cur.data });
+  const histOwn = () => !!(active && active.ownUndo);
+  function histStart() { clearTimeout(histT); histT = null; hist = cur ? [histSnap()] : []; hi = hist.length - 1; histBtns(); }
+  function histNote() { clearTimeout(histT); histT = null; if (!cur || histBusy || histOwn()) return; let n; try { n = histSnap(); } catch { return; }
+    if (n === hist[hi]) return; hist = hist.slice(0, hi + 1); hist.push(n);
+    const cap = n.length > 1500000 ? 8 : 60; while (hist.length > cap) hist.shift();   // a piece holding big pictures keeps fewer steps
+    hi = hist.length - 1; histBtns(); }
+  function histSoon() { if (histBusy || histOwn()) return; clearTimeout(histT); histT = setTimeout(histNote, 350); histBtns(true); }
+  function histBtns(pending) { const u = $('#bd-undo'), r = $('#bd-redo'); if (!u || !r) return; const own = histOwn();
+    u.classList.toggle('hidden', own); r.classList.toggle('hidden', own);
+    u.disabled = !(hi > 0 || pending); r.disabled = !(hi < hist.length - 1) || !!pending; }
+  async function histGo(dir) {
+    if (!cur || !active || histBusy) return;
+    if (histOwn()) return;
+    histNote(); const to = hi + dir; if (to < 0 || to >= hist.length) return;
+    histBusy = true;
+    try {
+      const o = JSON.parse(hist[to]); hi = to;
+      const keep = []; for (let n = main; n; n = n.parentElement) if (n.scrollTop) keep.push([n, n.scrollTop]);
+      cur.title = o.t; cur.data = o.d; $('#bd-title').value = o.t;
+      const ed = active; if (ed.close) try { ed.close(); } catch {}
+      main.innerHTML = ''; const ex = $('.bd-extra', top); if (ex) ex.innerHTML = '';
+      await ed.open(cur, main, { changed, extra: ex, items: () => items, get, KINDS, svgCanvas, svgURL });
+      keep.forEach(([n, y]) => { n.scrollTop = y; });
+      saved('Saving…'); clearTimeout(saveT); saveT = setTimeout(saveNow, 600); creditSoon();
+    } finally { histBusy = false; clearTimeout(histT); histT = null; histBtns(); }
+  }
   // game-icons.net symbols ask for a credit (CC BY 3.0) when a picture using them is published: say so, with the line
   const symbolsIn = it => { const d = (it && it.data) || {};
     if (it.kind === 'arms') return [d.charge, ...(d.extras || []).map(e => e.k)];
@@ -231,7 +264,7 @@ window.UnwipBuild = (function () {
     $('#bd-kind').innerHTML = (SY() && SY().ui(KINDS[it.kind].sym, 16) || esc(KINDS[it.kind].icon)) + ' ' + esc(KINDS[it.kind].name);
     $('#bd-title').value = it.title || '';
     saved('Saved');
-    $('#bd-acts').innerHTML = `<span class="bd-extra"></span>
+    $('#bd-acts').innerHTML = `<button class="icon-btn small ur-btn" id="bd-undo" title="Undo (Ctrl+Z)" aria-label="Undo">${I.undo}</button><button class="icon-btn small ur-btn" id="bd-redo" title="Redo (Ctrl+Y)" aria-label="Redo">${I.redo}</button><span class="bd-extra"></span>
       <button class="btn small ghost" id="bd-copy" title="Copy a picture of it, ready to paste into a chapter">Copy picture</button>
       <button class="btn small ghost" id="bd-png" title="Save a picture of it as a PNG file">Save PNG…</button>
       <button class="icon-btn small" id="bd-pmenu" title="Picture: copy or save" aria-label="Copy or save a picture">⋯</button>
@@ -243,11 +276,17 @@ window.UnwipBuild = (function () {
     $('#bd-pmenu').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); U.showMenu(r.left, r.bottom, [{ label: 'Copy picture', action: () => $('#bd-copy').click() }, { label: 'Save PNG…', action: () => $('#bd-png').click() }, ...($('#bd-add') ? [{ label: 'Add to book…', action: () => $('#bd-add').click() }] : [])]); };
     if ($('#bd-add')) $('#bd-add').onclick = async () => { await saveNow(); addToBook(cur); };
     $('#bd-done').onclick = () => close();
+    $('#bd-undo').onclick = () => histGo(-1); $('#bd-redo').onclick = () => histGo(1);
     active = ed;
     await ed.open(cur, main, { changed, extra: $('.bd-extra', top), items: () => items, get, KINDS, svgCanvas, svgURL });
+    histStart();
     showCredit();
   }
   $('#bd-title').addEventListener('input', e => { if (cur) { cur.title = e.target.value; changed(); } });
+  // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (Cmd on a Mac) in a Build tool, unless a text box has the keys or the tool handles them itself
+  document.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey) || !cur || cur.kind === 'map' || screen.classList.contains('hidden') || document.querySelector('.modal-back') || histOwn()) return;
+    const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return; if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    e.preventDefault(); histGo(k === 'y' || e.shiftKey ? 1 : -1); });
   $('#bd-back').innerHTML = I.back; $('#bd-back').onclick = () => close();
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && cur && cur.kind !== 'map' && !screen.classList.contains('hidden') && !document.querySelector('.modal-back') && !(e.target.closest && e.target.closest('input, textarea, select'))) close(); });
 

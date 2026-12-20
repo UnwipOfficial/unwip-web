@@ -1065,7 +1065,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 /* ================= Play ================= */
 .lib-tabs { display: flex; gap: 2px; background: var(--panel); border-radius: 9px; padding: 3px; margin-right: auto; margin-left: 28px; }
 .lib-tabs button { white-space: nowrap; border: 0; background: none; padding: 5px 16px; border-radius: 7px; cursor: pointer; color: var(--muted); font-weight: 600; }
-.lib-tabs button { display: inline-flex; align-items: center; gap: 7px; } .lib-tabs button .sym-ui { flex: none; opacity: .85; }
+.lib-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }   /* centred: on a phone each button is a third of the row and its icon and word sat at the left (owner, 20 Dec) */ .lib-tabs button .sym-ui { flex: none; opacity: .85; }
 .bd-ic { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 6px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
 .bd-thumb.empty .sym-ui { color: var(--faint); }
 #bd-kind { display: inline-flex; align-items: center; gap: 6px; }
@@ -3263,7 +3263,16 @@ html.m-kb-open .modal { max-height: calc(var(--vv-h, 100vh) - 16px) !important; 
   .mp-view { position: relative; }
   .mp-top { position: static; }
   .mp-top::after { content: ""; flex: none; width: 10px; height: 1px; }   /* room at the end of the row (a scrolling row ignores its own end padding) */
-  .mp-top #mp-done { position: absolute; right: 10px; top: var(--mp-done-top, 8px); z-index: 3; box-shadow: -14px 0 12px 6px var(--bg); }
+  .mp-top #mp-done { position: absolute; right: 10px; top: var(--mp-done-top, 8px); z-index: 3; box-shadow: -14px 0 12px 6px var(--bg), 14px 0 0 6px var(--bg); }   /* the second shadow hides the sliver of the next button that showed to the right of Done */
+  /* Undo and Redo come straight after the title on a phone: they sat at the far end of the swiping row, under Done,
+     so the map maker looked as if it had no way back (owner, 20 Dec) */
+  .mp-top > * { order: 2; } .mp-top #mp-close, .mp-top .mp-title { order: 0; } .mp-top #mp-undo, .mp-top #mp-redo { order: 1; }
+  .mp-top::after { order: 3; }   /* the spacer that keeps the last button clear of Done must stay last (fixes1018 `mapdone` caught it at the front) */
+  .mp-top .mp-title { max-width: 26vw; }
+  /* round and square brush sit one above the other: side by side, the left one was clipped by the phone's rounded
+     corner. The column also keeps clear of the bottom edge. */
+  .mp-brush-shape { flex-direction: column; }
+  .mp-tools { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 }
 
 /* ---- Build on a phone: the picture stays pinned at the top while the options scroll (build.js: pin-small when
@@ -4596,3 +4605,14 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
   .sk-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .sk-row .sk-lv { grid-column: 2 / 3; }
 }
+
+/* ---- Undo and Redo: one pair of icons everywhere (icons.js undo / redo; owner, 20 Dec) ---- */
+.ur-btn { display: inline-grid; place-items: center; } .ur-btn svg { width: 19px; height: 19px; display: block; }
+.btn.ur-btn { padding-left: 8px; padding-right: 8px; }
+.ur-btn:disabled { opacity: .35; cursor: default; }
+.bd-top #bd-undo, .bd-top #bd-redo { flex: none; }
+#br-undo { display: none; }   /* the rune tool's own "undo a line": Build's Undo and Redo at the top cover it now */
+html.touch-device .ur-btn.icon-btn { min-width: 36px; min-height: 36px; }
+/* phones: the kind label was meant to be hidden in a Build tool (the rule above lost to #bd-kind's own), which is the
+   room Undo and Redo need next to the name */
+@media (max-width: 700px) { .bd-top #bd-kind { display: none; } .bd-top #bd-undo, .bd-top #bd-redo { min-width: 32px; } }

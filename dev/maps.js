@@ -1217,7 +1217,7 @@ window.UnwipMaps = (function () {
         <button class="btn small ghost ${st.compass ? 'on' : ''}" id="mp-compass" data-tip="Compass rose">🧭</button>
         <select id="mp-frame" data-tip="The border around the edge of the map">${Object.entries(FRAMES).map(([k, v]) => `<option value="${k}" ${(st.frame || 'double') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <button class="btn small ghost" id="mp-clear" data-tip="Start this map section again from empty sea">Clear</button>
-        <button class="icon-btn small" id="mp-undo" data-tip="Undo (Ctrl+Z)">↶</button><button class="icon-btn small" id="mp-redo" data-tip="Redo (Ctrl+Y)">↷</button>
+        <button class="icon-btn small ur-btn" id="mp-undo" data-tip="Undo (Ctrl+Z)" aria-label="Undo">${I.undo}</button><button class="icon-btn small ur-btn" id="mp-redo" data-tip="Redo (Ctrl+Y)" aria-label="Redo">${I.redo}</button>
         <button class="btn small ghost" id="mp-copy" data-tip="Copy the map as a picture, ready to paste into a chapter">Copy picture</button>
         <button class="btn small ghost" id="mp-png" data-tip="Save as a PNG picture (high resolution)">Save PNG…</button>
         <button class="btn primary small mp-end" id="mp-done" data-tip="${host.inBook === false ? 'Save and go back to Build' : 'Save and go back to your chapter'}">Done</button>

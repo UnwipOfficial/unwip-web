@@ -144,7 +144,7 @@
         <div class="br-list-acts"><button class="btn small" id="br-add">+ Rune</button><button class="btn small ghost" id="br-az" title="Make a rune for every letter A to Z that doesn’t have one yet">Fill A–Z</button></div></aside>
       <section class="br-edit">
         <div class="br-pinbox"><div class="br-tools"><div class="chip-row" id="br-mode">${[['line', 'Line'], ['curve', 'Curve'], ['rub', 'Rub out']].map(([v, l]) => `<button type="button" class="chip ${mode === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
-          <span class="mp-sp"></span><button class="btn small ghost" id="br-undo" title="Undo">↶</button><button class="btn small ghost" id="br-clear">Clear</button><button class="btn small" id="br-rand" title="Roll a random rune to start from, made by dice-style rules, not AI">🎲 Random</button></div>
+          <span class="mp-sp"></span><button class="btn small ghost ur-btn" id="br-undo" title="Undo the last line of this rune" aria-label="Undo">${window.ICONS.undo}</button><button class="btn small ghost" id="br-clear">Clear</button><button class="btn small" id="br-rand" title="Roll a random rune to start from, made by dice-style rules, not AI">🎲 Random</button></div>
         <div class="br-stage"><svg id="br-svg" class="br-svg"></svg></div></div>
         <div class="br-fields"><div class="field"><label>Letter or sound</label><input id="br-key" maxlength="4" placeholder="a, th, sh…"></div>
           <div class="field"><label>Name</label><input id="br-name" placeholder="e.g. Ansuz"></div>
@@ -471,7 +471,7 @@
     box.innerHTML = `<div class="sg-wrap">
       <section class="sg-edit">
         <div class="br-pinbox"><div class="br-tools"><div class="chip-row" id="sg-tool">${[['pen', 'Pen'], ['line', 'Line'], ['circle', 'Circle'], ['dot', 'Dot'], ['move', 'Move'], ['rub', 'Rub out']].map(([v, l]) => `<button type="button" class="chip ${sgTool === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
-          <span class="mp-sp"></span><button class="btn small ghost" id="sg-undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button class="btn small ghost" id="sg-redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button><button class="btn small ghost" id="sg-clear">Clear</button>${window.UnwipSymbols ? '<button class="btn small" id="sg-addsym" title="Add an animal, object or numeral">+ Symbol</button>' : ''}<button class="btn small" id="sg-rand" title="Roll a random sigil to start from (dice-style rules, not AI)">🎲 Random</button></div>
+          <span class="mp-sp"></span><button class="btn small ghost ur-btn" id="sg-undo" title="Undo (Ctrl+Z)" aria-label="Undo">${window.ICONS.undo}</button><button class="btn small ghost ur-btn" id="sg-redo" title="Redo (Ctrl+Y)" aria-label="Redo">${window.ICONS.redo}</button><button class="btn small ghost" id="sg-clear">Clear</button>${window.UnwipSymbols ? '<button class="btn small" id="sg-addsym" title="Add an animal, object or numeral">+ Symbol</button>' : ''}<button class="btn small" id="sg-rand" title="Roll a random sigil to start from (dice-style rules, not AI)">🎲 Random</button></div>
         <div class="sg-stage" id="sg-stage"></div></div>
       </section>
       <aside class="br-side">
@@ -718,6 +718,7 @@
   function drawSigil() { const st = $('#sg-stage', box); if (st) { st.innerHTML = sigilSVG(sg, sgAlpha && sgAlpha.data, '100%', { guides: sg.guides }); if (hd) hd.refresh(); } }
   async function alphaFor(item) { const id = item.data && item.data.ring && item.data.ring.alpha; if (!id) return null; const a = await B.get(id); return a && a.data ? Object.assign(runesBlank(), a.data) : null; }
   B.editors.sigil = {
+    ownUndo: true,   // its own Undo and Redo buttons step through pen strokes and moves; Build's pair stays out of the way
     blank: sigilBlank, open: openSigil,
     thumb: item => B.svgURL(sigilSVG(Object.assign(sigilBlank(), item.data || {}), sgAlpha && it === item ? sgAlpha.data : null, 200)),
     picture: async item => B.svgCanvas(sigilSVG(Object.assign(sigilBlank(), item.data || {}), await alphaFor(item), 1600), 1600, 1600),
