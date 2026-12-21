@@ -46,11 +46,13 @@ window.UnwipBuild = (function () {
   async function get(id) { try { return await api.buildLoad(id); } catch { return null; } }
   async function put(item) {
     item.updated = Date.now();
-    const ed = editors[item.kind];
+    const ed = editors[item.kind], PC = window.UnwipPieces;
+    if (PC) try { PC.unloop(item); } catch {}   // never save a piece that holds itself (pieces.js)
     if (ed && ed.thumb) try { item.thumb = ed.thumb(item) || item.thumb || ''; } catch {}
     await api.buildSave(item.id, JSON.stringify(item));
     const i = items.findIndex(x => x.id === item.id), head = { id: item.id, kind: item.kind, title: item.title, created: item.created, updated: item.updated, thumb: item.thumb || '' };
     if (i >= 0) items[i] = head; else items.push(head);
+    if (PC) try { PC.saved(item); } catch {}
     return item;
   }
   function make(kind, title) {
@@ -145,9 +147,9 @@ window.UnwipBuild = (function () {
       { label: 'Add to a book…', action: async () => { const full = await get(id); if (full) addToBook(full); } },
       { sep: true },
       { label: 'Delete…', danger: true, action: async () => {
-        const linked = it.kind === 'map' ? ' Books it’s linked into will show an empty map.' : '';
+        const linked = it.kind === 'map' ? ' Books it’s linked into will show an empty map.' : ['arms', 'sigil', 'insignia', 'runes'].includes(it.kind) ? ' Anywhere it’s used (on a map, or inside another piece) will show an empty spot.' : '';
         if (!await U.confirmBox('Delete this?', `“${esc(it.title || 'Untitled')}” will be deleted.${linked}`, 'Delete', true)) return;
-        await api.buildDelete(id); render();
+        await api.buildDelete(id); try { window.UnwipPieces && window.UnwipPieces.removed(id); } catch {} render();
       } }
     ]);
   }
@@ -245,12 +247,13 @@ window.UnwipBuild = (function () {
     const bar = $('#bd-credit'); if (!bar) return;
     const c = cur && window.UnwipSymbols && window.UnwipSymbols.credit(symbolsIn(cur));
     bar.classList.toggle('hidden', !c); if (!c) { bar.innerHTML = ''; return; }
-    bar.innerHTML = `<span>Uses symbols by ${esc(c.by.join(', '))} from game-icons.net (free to use, even commercially). If you publish this picture, add the credit: <b>${esc(c.line)}</b></span><button class="btn small ghost" type="button" id="bd-credit-copy">Copy credit</button>`;
+    bar.innerHTML = `<span>Uses icons from game-icons.net. If you post or sell this, include the credit: <b>${esc(c.line)}</b></span><button class="btn small ghost" type="button" id="bd-credit-copy">Copy credit</button>`;
     $('#bd-credit-copy').onclick = () => U.copyText(c.line).then(ok => ok ? U.toast('Credit copied. Put it with the picture, or on your book’s copyright page.') : U.toast(esc(c.line), '', 8000));
   }
   async function saveNow() { clearTimeout(saveT); saveT = null; if (!cur) return; await put(cur); saved('Saved'); }
   async function open(id, from) {
     await loadFonts();
+    try { if (window.UnwipPieces) await window.UnwipPieces.load(true); } catch {}   // your own pieces, drawn inside this one
     pinReset();
     const it = await get(id); if (!it) { U.toast('Couldn’t open that.', 'warn'); if (!ret && !from) render(); return; }
     if (viewOnly(it.kind)) { await viewPicture(it); if (from === 'bible') backToBible(); else if (!ret && !from) render(); return; }
@@ -270,11 +273,12 @@ window.UnwipBuild = (function () {
       <button class="icon-btn small" id="bd-pmenu" title="Picture: copy or save" aria-label="Copy or save a picture">⋯</button>
       ${ret === 'window' ? '' : '<button class="btn small" id="bd-add" title="Put it into one of your books">Add to book…</button>'}
       <button class="btn primary small" id="bd-done" title="${ret === 'book' ? 'Save and go back to your chapter' : ret === 'window' ? 'Save and close this window' : ret === 'bible' ? 'Save and go back to the Story Bible' : 'Save and go back to Build'}">${ret === 'book' ? 'Back to the book' : ret === 'bible' ? 'Back to the Story Bible' : 'Done'}</button>`;
-    $('#bd-copy').onclick = async () => { const c = ed.picture && await ed.picture(cur); if (c) copyCanvas(c); };
-    $('#bd-png').onclick = async () => { const c = ed.picture && await ed.picture(cur); if (c) savePNG(c, cur.title); };
+    const nudge = () => { const c = cur && window.UnwipSymbols && window.UnwipSymbols.credit(symbolsIn(cur)); if (c) window.UnwipSymbols.remind(c, cur.id); };
+    $('#bd-copy').onclick = async () => { const c = ed.picture && await ed.picture(cur); if (c) { copyCanvas(c); nudge(); } };
+    $('#bd-png').onclick = async () => { const c = ed.picture && await ed.picture(cur); if (c) { savePNG(c, cur.title); nudge(); } };
     // on a phone Copy picture, Save PNG and Add to book fold into ⋯, so the name has room next to Record
     $('#bd-pmenu').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); U.showMenu(r.left, r.bottom, [{ label: 'Copy picture', action: () => $('#bd-copy').click() }, { label: 'Save PNG…', action: () => $('#bd-png').click() }, ...($('#bd-add') ? [{ label: 'Add to book…', action: () => $('#bd-add').click() }] : [])]); };
-    if ($('#bd-add')) $('#bd-add').onclick = async () => { await saveNow(); addToBook(cur); };
+    if ($('#bd-add')) $('#bd-add').onclick = async () => { await saveNow(); nudge(); addToBook(cur); };
     $('#bd-done').onclick = () => close();
     $('#bd-undo').onclick = () => histGo(-1); $('#bd-redo').onclick = () => histGo(1);
     active = ed;
@@ -301,7 +305,7 @@ window.UnwipBuild = (function () {
         main.appendChild(v);
         const gen = v.querySelector('#mp-gen');
         const b = document.createElement('button'); b.className = 'btn small mp-end'; b.textContent = 'Add to book…'; b.dataset.tip = 'Put this map into one of your books: linked (fix it here, every book sees it) or as a copy';
-        b.onclick = async () => { await M.close(true).catch(() => {}); addToBook(it); };
+        b.onclick = async () => { if (M.creditNudge) M.creditNudge(it.id); await M.close(true).catch(() => {}); addToBook(it); };
         const done = v.querySelector('#mp-done'), more = v.querySelector('.mp-more'); if (done) { done.classList.remove('mp-end'); more ? more.append(b) : done.before(b); } else if (gen) gen.before(b);   // same order as the other Build editors: …, Add to book, Done
         const t = v.querySelector('.mp-title'); if (t) { t.title = 'Double-click to rename'; t.ondblclick = async () => { const n = await U.promptText('Rename map', 'Name', it.title); if (n) { it.title = n; t.textContent = n; await put(it); } }; }
       },
@@ -474,5 +478,5 @@ window.UnwipBuild = (function () {
   async function all(kind) { await refresh(); const out = []; for (const h of items.filter(x => !kind || x.kind === kind)) { const it = await get(h.id); if (it) out.push(it); } return out; }
 
   { const bb = document.getElementById('btn-build-book'); if (bb) { bb.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V9l3-2 3 2v3h4V9l3-2 3 2v12z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/><path d="M7 7V3M17 7V3"/></svg><span class="tb-label">Build</span>'; bb.onclick = () => fromBook(); } }
-  return { KINDS, editors, render, refresh, open, close, create, newPerson, fromBook, flush, get from() { return ret; }, readMap, writeMap, get, put, all, svgCanvas, svgURL, loadFonts, copyCanvas, savePNG, canvasBytes, addToBook, gearFor, get items() { return items; } };
+  return { KINDS, editors, render, refresh, open, close, create, newPerson, fromBook, flush, get from() { return ret; }, get current() { return cur ? cur.id : null; }, readMap, writeMap, get, put, all, svgCanvas, svgURL, loadFonts, copyCanvas, savePNG, canvasBytes, addToBook, gearFor, get items() { return items; } };
 })();

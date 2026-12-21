@@ -4,8 +4,8 @@
 window.UnwipSymbols = (function () {
   'use strict';
   const U = window.__unwip;
-  const SECTIONS = [['shapes', 'Shapes'], ['beasts', 'Beasts'], ['birds', 'Birds'], ['dragons', 'Dragons & monsters'], ['creatures', 'Creatures'],
-    ['plants', 'Plants'], ['sky', 'Sun, moon & stars'], ['magic', 'Elements & magic'], ['places', 'Places'], ['gear', 'Gear & tools'], ['weapons', 'Weapons & tools'], ['things', 'Places & things'], ['dark', 'Death & dark'], ['numerals', 'Numerals']];
+  const SECTIONS = [['shapes', 'Shapes'], ['beasts', 'Beasts'], ['birds', 'Birds'], ['dragons', 'Dragons & monsters'], ['legends', 'Legends'], ['creatures', 'Creatures'],
+    ['plants', 'Plants'], ['sky', 'Sun, moon & stars'], ['zodiac', 'Zodiac'], ['magic', 'Elements & magic'], ['mystic', 'Mystic signs'], ['places', 'Places'], ['gear', 'Gear & tools'], ['weapons', 'Weapons & tools'], ['things', 'Places & things'], ['dark', 'Death & dark'], ['numerals', 'Numerals']];
   const DEFS = {};   // key -> { label, section, b1, b2, paths, box (512: game-icons; 0: drawn around 0,0 about 84 across), evenodd, cut }
   // from game-icons.net
   for (const [k, [label, section, b1, b2, d, by]] of Object.entries(window.UnwipSymbolData || {})) DEFS[k] = { label, section, b1, b2, paths: [d], box: 512, by };
@@ -26,11 +26,14 @@ window.UnwipSymbols = (function () {
   }
 
   function register(key, def) { DEFS[key] = Object.assign({ box: 0 }, def); }
-  const get = key => DEFS[key] || null;
+  const P = () => window.UnwipPieces;   // your own pieces, used as symbols (pieces.js): 'piece:<id>' and 'rune:<id>|<glyph>'
+  const mine = key => typeof key === 'string' && (key.startsWith('piece:') || key.startsWith('rune:'));
+  const get = key => DEFS[key] || (mine(key) && P() ? P().get(key) : null);
   const inSection = s => Object.keys(DEFS).filter(k => DEFS[k].section === s);
 
   // a symbol as SVG, centred on 0,0 and about 84 across; fill, and an optional outline (width in those units)
   function g(key, fill, line, lineW) {
+    if (mine(key)) return P() ? P().g(key) : '';   // one of your own pieces keeps its own colours
     const D = DEFS[key]; if (!D) return '';
     const k = D.box ? 84 / D.box : (D.scale || 1), sw = line ? (lineW || 2.2) / k : 0;
     const paths = D.paths.map(p => `<path d="${p}" fill="${fill}"${D.evenodd ? ' fill-rule="evenodd"' : ''}${line ? ` stroke="${line}" stroke-width="${sw.toFixed(2)}" stroke-linejoin="round"` : ''}/>`).join('') + (D.cut ? `<path d="${D.cut}" fill="${line || '#1d1d1f'}"/>` : '');
@@ -39,7 +42,7 @@ window.UnwipSymbols = (function () {
   }
   // a symbol as one of Unwip's own icons (tabs, Build cards, character sheet slots): the same shapes as in sigils and
   // coats of arms, in the colour of the words beside it (owner, 19 Dec)
-  const ui = (key, size = 18) => DEFS[key] ? `<svg class="sym-ui" viewBox="-46 -46 92 92" width="${size}" height="${size}" aria-hidden="true">${g(key, 'currentColor')}</svg>` : '';
+  const ui = (key, size = 18) => (DEFS[key] || mine(key)) ? `<svg class="sym-ui" viewBox="-46 -46 92 92" width="${size}" height="${size}" aria-hidden="true">${g(key, 'currentColor')}</svg>` : '';
   const icon = (key, col) => `<svg viewBox="-50 -50 100 100" width="34" height="34">${g(key, col || 'currentColor')}</svg>`;
 
   // ---- the picker: sections, a search box; resolves with the key picked (or null)
@@ -69,10 +72,21 @@ window.UnwipSymbols = (function () {
   }
   // the credit a picture needs when it uses game-icons.net symbols (CC BY 3.0 asks for the artist's name), or null
   function credit(keys) {
+    keys = (keys || []).flatMap(k => mine(k) && P() ? P().keysIn(k) : [k]);   // a piece of yours counts the symbols inside it
     const by = [...new Set((keys || []).map(k => DEFS[k] && DEFS[k].by).filter(Boolean))].sort();
     if (!by.length) return null;
     const names = by.length === 1 ? by[0] : by.slice(0, -1).join(', ') + ' and ' + by[by.length - 1];
     return { by, line: `Symbols by ${names}, game-icons.net, CC BY 3.0` };
   }
-  return { SECTIONS, register, get, g, ui, icon, pick, inSection, roman, credit, keys: () => Object.keys(DEFS) };
+  // on a phone the credit line is tucked away (owner, 21 Dec: it took too much room); it comes up as a message when the
+  // picture leaves Unwip (Copy picture, Save PNG, Add to book), once per piece and credit each time the app is open
+  const reminded = new Set();
+  function remind(c, id) {
+    if (!c || !window.matchMedia || !matchMedia('(max-width: 720px)').matches) return false;
+    const k = (id || '') + '|' + c.line; if (reminded.has(k)) return false; reminded.add(k);
+    setTimeout(() => U.toastAction(`Uses icons from game-icons.net. If you post or sell this, include the credit: <b>${U.esc(c.line)}</b>`, 'Copy credit',
+      () => U.copyText(c.line).then(ok => ok ? U.toast('Credit copied. Put it with the picture, or on your book’s copyright page.') : U.toast(U.esc(c.line), '', 8000)), 15000), 700);
+    return true;
+  }
+  return { SECTIONS, register, get, g, ui, icon, pick, inSection, roman, credit, remind, keys: () => Object.keys(DEFS) };
 })();

@@ -32,8 +32,10 @@ window.UnwipMaps = (function () {
     ['marquee', MARQ_ICON, MARQ_TIP],
     ['land', '🟫', 'Paint land'], ['water', '🌊', 'Water: paint over land to make lakes, bays and rivers (the sea around the land is already water)'],
     ['forest', '🌲', 'Forest: drag to scatter trees'], ['mountain', '⛰️', 'Mountains: drag to place a range'], ['hill', '🏔️', 'Hills: drag to scatter'],
-    ['town', '🏠', 'Houses and villages: pick one above (house, hut, barn, church, windmill, camp, village, huts), then click to place. Double-click one later to make its town map'], ['city', '🏰', 'Castles and cities: pick one above (castle, fortress, hill fort, citadel, palace, pagoda, temple, pyramid), then click to place'], ['tower', '🗼', 'Towers: pick one above, then click to place'], ['ruin', '🏚️', 'Ruins and old places: pick one above (ruins, castle ruins, broken wall, cave, graveyard, obelisk), then click to place'],
+    ['town', '🏠', 'Houses, villages, inns and wells: pick one above (house, hut, barn, church, windmill, camp, village, huts, mushroom house, tavern, well, campfire), then click to place. Double-click one later to make its town map'], ['city', '🏰', 'Castles and cities: pick one above (castle, fortress, hill fort, citadel, palace, pagoda, temple, pyramid, elven castle, town gate, tower bridge, arena), then click to place'], ['tower', '🗼', 'Towers: pick one above, then click to place'], ['ruin', '🏚️', 'Ruins and old places: pick one above (ruins, castle ruins, broken wall, cave, graveyard, obelisk), then click to place'],
     ['works', '⚓', 'Ports, mines and crossings: pick one above (harbour, anchorage, shipwreck, mine, bridges, crossroads, dam, oasis, palisade), then click to place'], ['lair', '🗝️', 'Dungeons and strange places: pick one above (dungeon gate, crypt, maze, portal, shrines, standing stones, volcano and more), then click to place'],
+    ['emblem', '🛡️', 'Your emblems: pick one of your own coats of arms, sigils or insignias above, then click to place it. It stays linked: change it in Build and the map shows the change. Pick a frame for it above, or double-click one on the map to change its frame'],
+    ['wild', '🏞️', 'Wild places and the sea: pick one above (mountain cave, swamp, waterfall, island, sea serpent, ship at sea), then click to place'],
     ['road', '〰️', 'Road or path: drag to draw'], ['border', BORDER_ICON, 'Border: drag to draw a dotted border between lands or kingdoms. (For rivers and lakes, paint with 🌊 water)'],
     ['frame', FRAME_ICON, 'Frame: drag out a rectangle to draw a border box, for your own map edge, an inset or a title box. Pick its line style (double, single, thick, ornate) in the list at the top. Drag the corner to resize'],
     ['mark', MARK_ICON, 'Markers: waypoint, quest, dungeon, safe zone, boss, shop, respawn (for LitRPG and game maps). Pick one above, then click'],
@@ -98,7 +100,25 @@ window.UnwipMaps = (function () {
   // edited: something changed since the map was opened or last saved. Closing a map you only looked at doesn't save it
   // again: every save counts as a change for Dropbox, so the book showed "Not synced" straight after a sync
   let edited = false, openedActive = 0;
-  function schedule() { if (hintToast) { hintToast.remove(); hintToast = null; }   // the "empty map" tip is done once something's on it
+  // towns, cities, towers and ruins are drawn from game-icons.net symbols (CC BY 3.0): say so, with the credit line, like Build does
+  let creditT = null;
+  function creditNow() {
+    const all = window.UnwipSymbolData || {}, keys = [];
+    for (const sec of (docData && docData.sections) || [st]) for (const s of (sec && sec.stamps) || []) { if (s.k === 'emblem' && s.v) { keys.push(s.v); continue; } const b = SYM_MARK[s.k]; if (b) keys.push(s.v && all[s.v] ? s.v : b[0]); }
+    return window.UnwipSymbols && window.UnwipSymbols.credit ? window.UnwipSymbols.credit(keys) : null;
+  }
+  const creditNudge = id => { const c = creditNow(); if (c && window.UnwipSymbols.remind) window.UnwipSymbols.remind(c, id || nodeId); };
+  function mapCredit() {
+    const bar = view && view.querySelector('#mp-credit'); if (!bar) return;
+    const c = creditNow();
+    bar.classList.toggle('hidden', !c); if (!c) { bar.innerHTML = ''; return; }
+    if (bar.dataset.line === c.line) return;
+    bar.dataset.line = c.line;
+    bar.innerHTML = `<span>Uses icons from game-icons.net. If you post or sell this, include the credit: <b>${esc(c.line)}</b></span><button class="btn small ghost" type="button" id="mp-credit-copy">Copy credit</button>`;
+    bar.querySelector('#mp-credit-copy').onclick = () => U.copyText(c.line).then(ok => ok ? U.toast('Credit copied. Put it with the picture, or on your book’s copyright page.') : U.toast(esc(c.line), '', 8000));
+  }
+  const creditSoon = () => { clearTimeout(creditT); creditT = setTimeout(mapCredit, 250); };
+  function schedule() { if (hintToast) { hintToast.remove(); hintToast = null; } creditSoon();   // the "empty map" tip is done once something's on it
     edited = true;
     clearTimeout(saveT); saveT = setTimeout(saveNow, 700); $('#mp-saved') && ($('#mp-saved').textContent = 'Saving…'); }
   async function saveNow() {
@@ -346,6 +366,7 @@ window.UnwipMaps = (function () {
     g.restore();
   }
   function stamp(g, s, P) {
+    if (s.k === 'emblem') return drawEmblem(g, s, P);
     if (s.k[1] === '-') { const m = s.k[0] === 't' ? TW : s.k[0] === 'd' ? DG : null; if (m && m.stamp(g, s, P)) return; if (s.k[0] === 'm') return drawMark(g, s, P); }
     const z = s.s || 1; g.save(); g.translate(s.x, s.y); g.rotate(s.rot || 0); g.scale(z, z); g.lineWidth = 1.6; g.strokeStyle = P.ink; g.lineJoin = 'round';
     const base = SYM_MARK[s.k], all = window.UnwipSymbolData, sym = base && [s.v && all && all[s.v] ? s.v : base[0], base[1]], data = sym && all && all[sym[0]];   // s.v: the variant picked when it was placed
@@ -777,6 +798,7 @@ window.UnwipMaps = (function () {
     if (s.type === 'stamp' && st.stamps[s.i] && /^[td]-/.test(st.stamps[s.i].k)) { const o = st.stamps[s.i], m = o.k[0] === 't' ? TW : DG; if (m) return m.stampBounds(o); }
     if (s.type === 'stamp' && st.stamps[s.i] && /^m-/.test(st.stamps[s.i].k)) { const o = st.stamps[s.i], z = 16 * (o.s || 1); return { x: o.x - z, y: o.y - z, w: z * 2, h: z * 2 }; }
     if (T && T.LISTS[s.type]) return T.bounds(s);
+    if (s.type === 'stamp' && st.stamps[s.i] && st.stamps[s.i].k === 'emblem') { const o = st.stamps[s.i], z = 22 * (o.s || 1); return { x: o.x - z, y: o.y - z, w: z * 2, h: z * 2 }; }
     if (s.type === 'stamp') { const o = st.stamps[s.i]; if (!o) return null; const z = (o.s || 1) * (o.k === 'city' ? 26 : 18); return { x: o.x - z, y: o.y - z * 1.4, w: z * 2, h: z * 1.8 }; }
     if (s.type === 'pin') { const o = st.pins[s.i]; if (!o) return null; return { x: o.x - 12, y: o.y - 30, w: 24, h: 52 }; }
     if (s.type === 'box') { const o = st.boxes[s.i]; return o ? { x: o.x, y: o.y, w: o.w, h: o.h } : null; }
@@ -932,6 +954,7 @@ window.UnwipMaps = (function () {
     if (isTown() && T.pointerDown(p, tool)) return;
     if (tool === 'land' || tool === 'water') { drawing = { brush: true, on: tool === 'land', last: p, before: landCount() }; paint(p.x, p.y, drawing.on); redraw(); return; }
     if (['forest', 'mountain', 'hill'].includes(tool)) { drawing = { scatter: tool === 'forest' ? 'tree' : tool, last: p }; scatter(p); changed(); return; }
+    if (tool === 'emblem') { if (!emblemKey) { U.toast('Pick one of your coats of arms, sigils or insignias at the top first.'); return; } const PC = window.UnwipPieces; st.stamps.push({ k: 'emblem', v: PC ? PC.withFrame(emblemKey, emblemFrame) : emblemKey, t: PC ? PC.title(emblemKey) : '', x: p.x, y: p.y, s: 1 }); sel = { type: 'stamp', i: st.stamps.length - 1 }; changed(); schedule(); return; }
     if (VARIANTS[tool]) { const v = VARIANTS[tool][variantAt[tool]] || VARIANTS[tool][0]; st.stamps.push({ k: v[1], v: v[2], x: p.x, y: p.y, s: 1 }); sel = { type: 'stamp', i: st.stamps.length - 1 }; changed(); schedule(); return; }
     if (['road', 'border'].includes(tool)) { drawing = { path: { k: tool, pts: [[p.x, p.y]] } }; return; }
     if (tool === 'pin') { addPin(p); return; }
@@ -1050,6 +1073,7 @@ window.UnwipMaps = (function () {
   function dblclick(e) {
     const p = world(e), h = hit(p.x, p.y); if (!h) return;
     if (h.type === 'stamp' && !isTown() && ['town', 'village', 'city'].includes(st.stamps[h.i].k) && T) { townFor(st.stamps[h.i]); return; }
+    if (h.type === 'stamp' && st.stamps[h.i].k === 'emblem') { emblemFrameFor(st.stamps[h.i]); return; }
     if (h.type === 'label') { push(); addLabel(null, st.labels[h.i]); }
     if (h.type === 'pin') { const pin = st.pins[h.i]; if (pin.placeId && host.inBook && U.findNode(pin.placeId)) { close().then(() => U.openDoc(pin.placeId)); } else { push(); addPin(null, pin); } }
   }
@@ -1117,7 +1141,14 @@ window.UnwipMaps = (function () {
 
   // ================================================================== SCREEN
   async function exportPNG(copy) {
-    const c = picture(2);
+    // your emblems are pictures of their own: never save or copy before every one has drawn (pieces.js)
+    const keys = emblemKeys();
+    if (keys.length && !window.UnwipPieces.ready(keys)) {
+      if (copy) { keys.forEach(k => window.UnwipPieces.image(k, () => { itemsDirty = true; redraw(); })); U.toast('Your emblems are still being drawn. Try Copy picture again in a moment.'); return; }
+      for (let i = 0; i < 60 && !window.UnwipPieces.ready(keys); i++) { keys.forEach(k => window.UnwipPieces.image(k)); await new Promise(r => setTimeout(r, 100)); }
+      if (!window.UnwipPieces.ready(keys)) { U.toast('An emblem couldn’t be drawn, so the picture wasn’t saved. Try again.', 'warn'); return; }
+    }
+    const c = picture(2); creditNudge();
     // copied straight from the click (Safari only allows that), through the PC app's own clipboard on a PC or Mac
     if (copy) return window.UnwipBuild ? window.UnwipBuild.copyCanvas(c, 'Map copied. Paste it into any chapter with Ctrl+V.') : null;
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
@@ -1160,19 +1191,62 @@ window.UnwipMaps = (function () {
   // [name, kind of marker, symbol]; the kind decides its size and whether a double-click makes a town map. The last one
   // picked for each tool is remembered while the map is open.
   const VARIANTS = {
-    town: [['House', 'town', 'house'], ['Hut', 'town', 'hut'], ['Barn', 'town', 'barn'], ['Church', 'town', 'church'], ['Windmill', 'town', 'windmill'], ['Camp', 'town', 'tent'], ['Forest camp', 'town', 'forestcamp'], ['Burrow home', 'town', 'burrow'], ['Shop', 'town', 'shop'], ['Stable', 'town', 'stable'], ['Village', 'village', 'village'], ['Huts', 'village', 'huts']],
-    city: [['Castle', 'city', 'castle'], ['Fortress', 'city', 'fortress'], ['Hill fort', 'city', 'hillfort'], ['Citadel', 'city', 'citadel'], ['Palace', 'city', 'palace'], ['Pagoda', 'city', 'pagoda'], ['Temple', 'city', 'temple'], ['Pyramid', 'city', 'pyramid']],
+    town: [['House', 'town', 'house'], ['Hut', 'town', 'hut'], ['Barn', 'town', 'barn'], ['Church', 'town', 'church'], ['Windmill', 'town', 'windmill'], ['Camp', 'town', 'tent'], ['Forest camp', 'town', 'forestcamp'], ['Burrow home', 'town', 'burrow'], ['Shop', 'town', 'shop'], ['Stable', 'town', 'stable'], ['Village', 'village', 'village'], ['Huts', 'village', 'huts'], ['Mushroom house', 'town', 'mushroomhouse'], ['Tavern', 'site', 'tavern'], ['Well', 'site', 'well'], ['Campfire', 'site', 'campfire']],
+    city: [['Castle', 'city', 'castle'], ['Fortress', 'city', 'fortress'], ['Hill fort', 'city', 'hillfort'], ['Citadel', 'city', 'citadel'], ['Palace', 'city', 'palace'], ['Pagoda', 'city', 'pagoda'], ['Temple', 'city', 'temple'], ['Pyramid', 'city', 'pyramid'], ['Elven castle', 'city', 'elvencastle'], ['Town gate', 'city', 'towngate'], ['Tower bridge', 'city', 'towerbridge'], ['Arena', 'city', 'arena']],
     tower: [['Watchtower', 'tower', 'watchtower'], ['Stone tower', 'tower', 'stonetower'], ['Guarded tower', 'tower', 'guardtower'], ['Dark tower', 'tower', 'darktower'], ['Clock tower', 'tower', 'clocktower'], ['Lighthouse', 'tower', 'lighthouse']],
     works: [['Harbour', 'site', 'harbour'], ['Anchorage', 'site', 'anchor'], ['Shipwreck', 'site', 'shipwreck'], ['Mine', 'site', 'goldmine'], ['Mine cart', 'site', 'minecart'], ['Stone bridge', 'site', 'stonebridge'], ['Rope bridge', 'site', 'ropebridge'], ['Drawbridge', 'site', 'drawbridge'], ['Crossroads', 'site', 'crossroad'], ['Dam', 'site', 'dam'], ['Oasis', 'site', 'oasis'], ['Palisade', 'site', 'palisade']],
     lair: [['Dungeon gate', 'site', 'dungeongate'], ['Crypt', 'site', 'crypt'], ['Maze', 'site', 'maze'], ['Portal', 'site', 'portal'], ['Secret door', 'site', 'secretdoor'], ['Treasure', 'site', 'lockedchest'], ['Spiked pit', 'site', 'spikypit'], ['Goblin camp', 'site', 'goblincamp'], ['Shrine', 'site', 'shrine'], ['Crystal shrine', 'site', 'crystalshrine'], ['Fire shrine', 'site', 'fireshrine'], ['Altar', 'site', 'altar'], ['Standing stone', 'site', 'menhir'], ['Dolmen', 'site', 'dolmen'], ['Totem', 'site', 'totem'], ['Volcano', 'site', 'volcano']],
-    ruin: [['Ruins', 'ruin', 'ruins'], ['Castle ruins', 'ruin', 'castleruins'], ['Broken wall', 'ruin', 'brokenwall'], ['Cave', 'ruin', 'cave'], ['Graveyard', 'ruin', 'graveyard'], ['Obelisk', 'ruin', 'obelisk']]
+    ruin: [['Ruins', 'ruin', 'ruins'], ['Castle ruins', 'ruin', 'castleruins'], ['Broken wall', 'ruin', 'brokenwall'], ['Cave', 'ruin', 'cave'], ['Graveyard', 'ruin', 'graveyard'], ['Obelisk', 'ruin', 'obelisk'], ['Lone grave', 'ruin', 'grave'], ['Old columns', 'ruin', 'columns']],
+    wild: [['Mountain cave', 'site', 'mtcave'], ['Swamp', 'site', 'swamp'], ['Waterfall', 'site', 'waterfall'], ['Island', 'site', 'island'], ['Sea serpent', 'site', 'serpentsea'], ['Ship at sea', 'site', 'caravel']]
   };
-  const variantAt = { town: 0, city: 0, tower: 0, ruin: 0, works: 0, lair: 0 };
+  const variantAt = { town: 0, city: 0, tower: 0, ruin: 0, works: 0, lair: 0, wild: 0 };
   function variantOpts(t, o) {
     o.classList.remove('hidden');
     const ic = k => (window.UnwipSymbols && window.UnwipSymbols.ui && window.UnwipSymbolData && window.UnwipSymbolData[k]) ? window.UnwipSymbols.ui(k, 16) : '';
     o.innerHTML = VARIANTS[t].map(([name, , sym], i) => `<button type="button" class="chip mp-var ${variantAt[t] === i ? 'on' : ''}" data-vr="${i}">${ic(sym)}${name}</button>`).join('');
     o.querySelectorAll('[data-vr]').forEach(b => b.onclick = () => { variantAt[t] = +b.dataset.vr; variantOpts(t, o); });
+  }
+  // ---- your emblems (pieces.js): a coat of arms, sigil or insignia of yours, linked, placed like a marker
+  let emblemKey = null;
+  // the frame new emblems go in (pieces.js frames); kept between visits. Double-click an emblem to change its own.
+  const EFRAME = 'unwip-map-emblem-frame';
+  let emblemFrame = (() => { try { const PC = window.UnwipPieces; return PC ? PC.frameOf('x~' + (localStorage.getItem(EFRAME) || '')) : { fr: 'none' }; } catch { return { fr: 'none' }; } })();
+  const emblemKeys = () => { const out = new Set(); for (const sec of (docData && docData.sections) || [st]) for (const s of (sec && sec.stamps) || []) if (s.k === 'emblem' && s.v) out.add(s.v); return [...out]; };
+  function emblemOpts(o) {
+    o.classList.remove('hidden');
+    const PC = window.UnwipPieces; if (!PC) { o.innerHTML = ''; return; }
+    if (!PC.loaded) { o.innerHTML = '<span class="mp-opt-note">Looking for your emblems…</span>'; PC.load().then(() => { if (tool === 'emblem') emblemOpts(o); }); return; }
+    const items = PC.cats(null).filter(c => c.id !== 'my-runes').flatMap(c => c.items);
+    if (!items.length) { o.innerHTML = '<span class="mp-opt-note">Make a coat of arms, sigil or insignia in Build first, then it shows here.</span>'; return; }
+    if (!emblemKey || !items.some(x => x.key === emblemKey)) emblemKey = items[0].key;
+    o.innerHTML = items.map(it => `<button type="button" class="chip mp-var mp-emb ${it.key === emblemKey ? 'on' : ''}" data-emb="${esc(it.key)}">${it.icon.replace('width="34" height="34"', 'width="18" height="18"')}${esc(it.title)}</button>`).join('');
+    o.querySelectorAll('[data-emb]').forEach(b => b.onclick = () => { emblemKey = b.dataset.emb; emblemOpts(o); });
+    o.appendChild(PC.frameBar(emblemFrame, f => { emblemFrame = f; try { localStorage.setItem(EFRAME, PC.withFrame('x', f).slice(2)); } catch {} }));
+  }
+  // double-click an emblem on the map: its frame
+  async function emblemFrameFor(s) {
+    const PC = window.UnwipPieces; if (!PC || !s || !s.v) return;
+    let f = PC.frameOf(s.v);
+    const body = document.createElement('div'); body.className = 'mp-embframe';
+    const pv = document.createElement('div'); pv.className = 'mp-embprev';
+    const show = () => { pv.innerHTML = `<svg viewBox="-50 -50 100 100" width="150" height="150">${PC.g(PC.withFrame(s.v, f))}</svg>`; };
+    body.append(pv, PC.frameBar(f, nf => { f = nf; show(); })); show();
+    const ok = await U.modal({ title: `Frame for “${s.t || PC.title(s.v) || 'emblem'}”`, body, wide: true, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Use this frame', value: true, kind: 'primary' }] });
+    if (!ok) return;
+    const nv = PC.withFrame(s.v, f); if (nv === s.v) return;
+    push(); s.v = nv; itemsDirty = true; changed(); schedule(); redraw();
+  }
+  function drawEmblem(g, s, P) {
+    const PC = window.UnwipPieces, z = s.s || 1, r = 22;
+    g.save(); g.translate(s.x, s.y); g.rotate(s.rot || 0); g.scale(z, z);
+    const im = PC && s.v ? PC.image(s.v, () => { itemsDirty = true; redraw(); }) : null;
+    if (im && im.complete && im.naturalWidth) {
+      g.shadowColor = P.land || '#f4ecd8'; g.shadowBlur = 3;   // a pale edge so it reads on busy land (the frames come with them)
+      g.drawImage(im, -r * 50 / 42, -r * 50 / 42, r * 100 / 42, r * 100 / 42);
+    } else {
+      g.setLineDash([5, 4]); g.lineWidth = 1.6; g.strokeStyle = P.ink; g.strokeRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+    }
+    g.restore();
   }
   let smudgeAdd = true;
   function smudgeOpts(o) {
@@ -1193,7 +1267,7 @@ window.UnwipMaps = (function () {
   }
   function setTool(t) { tool = t;
     if (sel && sel.type === 'group' && t !== 'select' && t !== 'marquee') sel = null;
-    { const o = view && $('#mp-opts', view); if (o) { if (t === 'mark' || t === 'fog') commonOpts(t, o); else if (t === 'smudge') smudgeOpts(o); else if (t === 'marquee') marqOpts(o); else if (isTown()) T.optionsBar(t, o); else if (t === 'forest' || t === 'mountain') joinOpts(o); else if (VARIANTS[t]) variantOpts(t, o); else { o.innerHTML = ''; o.classList.add('hidden'); } } } if (t === 'frame' && sel && sel.type === 'box') { sel = null; if (cv) redraw(); } $$('.mp-tool', view).forEach(b => b.classList.toggle('on', b.dataset.t === t)); cv.style.cursor = t === 'select' ? 'default' : 'crosshair'; renderSelBar(); if (cv) redraw(); $('.mp-brush', view).classList.toggle('dim', t === 'fog' || t === 'smudge' ? false : isTown() ? !T.brushy(t) && t !== 'water' : !['land', 'water', 'forest', 'mountain', 'hill'].includes(t)); syncFrameSelect(); }
+    { const o = view && $('#mp-opts', view); if (o) { if (t === 'mark' || t === 'fog') commonOpts(t, o); else if (t === 'smudge') smudgeOpts(o); else if (t === 'marquee') marqOpts(o); else if (isTown()) T.optionsBar(t, o); else if (t === 'forest' || t === 'mountain') joinOpts(o); else if (t === 'emblem') emblemOpts(o); else if (VARIANTS[t]) variantOpts(t, o); else { o.innerHTML = ''; o.classList.add('hidden'); } } } if (t === 'frame' && sel && sel.type === 'box') { sel = null; if (cv) redraw(); } $$('.mp-tool', view).forEach(b => b.classList.toggle('on', b.dataset.t === t)); cv.style.cursor = t === 'select' ? 'default' : 'crosshair'; renderSelBar(); if (cv) redraw(); $('.mp-brush', view).classList.toggle('dim', t === 'fog' || t === 'smudge' ? false : isTown() ? !T.brushy(t) && t !== 'water' : !['land', 'water', 'forest', 'mountain', 'hill'].includes(t)); syncFrameSelect(); }
   // a small picture of the map, for the Build page
   function thumb() {
     if (!st || !mask) return '';
@@ -1205,6 +1279,7 @@ window.UnwipMaps = (function () {
     try { await Promise.all(['15px Bookhaven', '600 15px Bookhaven', 'italic 15px Bookhaven', '15px "IBM Plex Mono"', '600 15px "IBM Plex Mono"'].map(f => document.fonts.load(f))); } catch {}
     host = h || bookHost;
     nodeId = id; await load(id); edited = false; openedActive = docData.active;
+    try { if (window.UnwipPieces) await window.UnwipPieces.load(true); } catch {}   // up to date: a piece may have changed elsewhere
     view = document.createElement('div'); view.className = 'mp-view';
     view.innerHTML = `<div class="mp-top">
         <button class="icon-btn" id="mp-close" data-tip="Close the map">${I.back}</button><b class="mp-title">${esc(host.title(id) || 'Map')}</b><span class="mp-saved" id="mp-saved">Saved</span>
@@ -1223,13 +1298,14 @@ window.UnwipMaps = (function () {
         <button class="btn primary small mp-end" id="mp-done" data-tip="${host.inBook === false ? 'Save and go back to Build' : 'Save and go back to your chapter'}">Done</button>
       </div>
       <div class="mp-tabs" id="mp-tabs"></div>
+      <div class="bd-credit mp-credit hidden" id="mp-credit"></div>
       <div class="mp-body"><div class="mp-tools"><div class="mp-toollist"></div>
         <div class="mp-brush" data-tip="Brush size: how big the land, water, forest and mountain brushes paint. Round or square below"><span class="mp-brush-ic">🖌️</span><input type="range" id="mp-size" min="4" max="60" value="${brush}" orient="vertical"><span class="mp-brush-n" id="mp-size-n">${brush}</span><span class="mp-brush-shape"><button type="button" class="${brushSq ? '' : 'on'}" data-bs="0" title="Round brush" aria-label="Round brush"><i class="bs-round"></i></button><button type="button" class="${brushSq ? 'on' : ''}" data-bs="1" title="Square brush" aria-label="Square brush"><i class="bs-square"></i></button></span></div></div>
         <div class="mp-stage"><canvas></canvas><div class="mp-opts hidden" id="mp-opts"></div><div class="mp-selbar hidden"><span class="mp-selcount"></span><button type="button" class="btn small" data-layer="front" title="Bring to front (Shift+])">⇈<span class="mp-sl"> Front</span></button><button type="button" class="btn small" data-layer="up" title="Bring forward (])">↑<span class="mp-sl"> Forward</span></button><button type="button" class="btn small" data-layer="down" title="Send backward ([)">↓<span class="mp-sl"> Backward</span></button><button type="button" class="btn small" data-layer="back" title="Send to back (Shift+[)">⇊<span class="mp-sl"> Back</span></button><button type="button" class="btn small ghost" data-layer="del" title="Delete">🗑</button></div><div class="mp-hint">Scroll to zoom · drag empty space to move around · double-click a pin or label to edit it</div></div></div>`;
     host.mount(view);
     if (window.UnwipProof && window.UnwipProof.renderStatus) window.UnwipProof.renderStatus();   // fill in the Record button (or the timer if a video is going)
     cv = $('canvas', view); ctx = cv.getContext('2d');
-    buildTools(); resize(); fit(); setTool('select'); syncGridBtn(); draw();
+    buildTools(); resize(); fit(); setTool('select'); syncGridBtn(); draw(); mapCredit();
     // touch screens: one finger uses the tool, two fingers pinch to zoom and drag to move around (a stroke the first
     // finger had just started is taken back, so a pinch never leaves a stray mark)
     const touches = new Map(); let pinch = null;
@@ -1450,7 +1526,8 @@ window.UnwipMaps = (function () {
   T = TW;
   const bookOnly = () => { if (host.inBook) close(true); };
   U.on('leave', bookOnly); U.on('doc', bookOnly); U.on('view', bookOnly);
+  U.on('pieces', () => { if (view && cv) { itemsDirty = true; redraw(); if (tool === 'emblem') { const o = $('#mp-opts', view); if (o) emblemOpts(o); } } });
   // anything still waiting to be saved, saved now (Sync calls this first)
   const flush = async () => { if (view && (edited || saveT)) await saveNow(); };
-  return { get landMs() { return landMs; }, open, create, flush, thumb, placeName: () => name(Math.random), blank: (style, kind) => blank(style, kind), close, pictures, townGen: (k, o) => T && T.generate(k, o), picture, selectGroup, get sel() { return sel; }, get tool() { return tool; }, setTool: t => setTool(t), removeSel, fillBlock: (x, y, d) => isTown() && T.fillBlock ? T.fillBlock(x, y, d) : 0, dungeonGen: k => isDungeon() && DG.generate(k), generate: (k, add) => generate(k, add), addSection, switchTo, get state() { return st; }, get doc() { return docData; }, get cam() { return cam; }, labelBox: i => st.labels[i] ? labelBox(st.labels[i]) : null, handles: () => ({ turn: handle(), size: sizeHandle() }) };
+  return { get landMs() { return landMs; }, creditNudge, open, create, flush, thumb, placeName: () => name(Math.random), blank: (style, kind) => blank(style, kind), close, pictures, townGen: (k, o) => T && T.generate(k, o), picture, selectGroup, get sel() { return sel; }, get tool() { return tool; }, setTool: t => setTool(t), removeSel, fillBlock: (x, y, d) => isTown() && T.fillBlock ? T.fillBlock(x, y, d) : 0, dungeonGen: k => isDungeon() && DG.generate(k), generate: (k, add) => generate(k, add), addSection, switchTo, get state() { return st; }, get doc() { return docData; }, get cam() { return cam; }, labelBox: i => st.labels[i] ? labelBox(st.labels[i]) : null, handles: () => ({ turn: handle(), size: sizeHandle() }) };
 })();

@@ -733,7 +733,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 SYMBOLS IN BUILD: game-icons.net
 Creative Commons Attribution 3.0 Unported (CC BY 3.0): https://creativecommons.org/licenses/by/3.0/
-Icons from https://game-icons.net by Carl Olsen, Caro Asercion, Delapouite, Faithtoken, Lorc.
+Icons from https://game-icons.net by Carl Olsen, Caro Asercion, Delapouite, Faithtoken, Lorc, Pepijn Poolman, Sbed, Skoll.
 Free to share and adapt for any purpose, even commercially, with credit to the artist and a link to the licence.
 If you publish a picture that uses one, credit it, e.g. "Symbols by Lorc, game-icons.net, CC BY 3.0". Build shows the exact line.
 

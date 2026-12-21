@@ -35,7 +35,17 @@ window.UnwipLicence = (function () {
   // the checks' own key pair (tests/web/licence.py), only ever on a page served from this machine
   try { if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && window.__UNWIP_LIC_TEST_KEY) PUBLIC_KEY = window.__UNWIP_LIC_TEST_KEY; } catch {}
   const STORE = !!window.UNWIP_STORE;   // the App Store build (later: Microsoft Store, Android); off everywhere for now
-  const TRIAL = STORE || !!window.UNWIP_ACCOUNTS;   // launch: the trial on every device
+  // The browser version after launch (owner, 21 Dec): it stays, for people who can't install apps, with no free trial.
+  // Without a licence it is read and export only; writing needs a licence (a key, or signing in once accounts are on).
+  // Only the plain browser version: not Unwip Dev, not the App Store app (it is built from the same files), not the
+  // PC/Mac app. Switched on at launch with the other launch switches; off until then, so nothing changes for anyone.
+  let WEB_NEEDS_LICENCE = false;
+  try { if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && window.__UNWIP_WEB_LIC_TEST) WEB_NEEDS_LICENCE = true; } catch {}
+  // checks on this machine can stand in for the PC/Mac app with the web build (__UNWIP_AS_APP), as welcome.py does
+  let asApp = false; try { asApp = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && !!window.__UNWIP_AS_APP; } catch {}
+  const BROWSER = !!(api && api.web) && !STORE && !window.UnwipNative && !window.UNWIP_DEV && !asApp;
+  const GET_APP = 'https://unwip.app/get/';
+  const TRIAL = (STORE || !!window.UNWIP_ACCOUNTS) && !BROWSER;   // launch: the trial on every device that installs Unwip
   const USE_DAYS = TRIAL && !STORE;                   // computers count days of use, phones and tablets calendar days
   const TRIAL_DAYS = 30, TRIAL_SOON = 3;
   // other ways to be unlocked: each returns { ok, kind, label } or null (account licence, Apple purchase)
@@ -113,7 +123,8 @@ window.UnwipLicence = (function () {
   // the web version's second month after the App Store app is out, and after it closes (webretire.js): read and export
   // only for everyone, licence or not (it's leaving)
   const webRetired = () => { try { return !!(window.UnwipWebRetire && window.UnwipWebRetire.readOnly()); } catch { return false; } };
-  const paused = () => webRetired() || (!state.ok && ((ended()) || (TRIAL && !!trialStart() && !trialOn())));
+  const webLocked = () => WEB_NEEDS_LICENCE && BROWSER && !state.ok;
+  const paused = () => webRetired() || webLocked() || (!state.ok && ((ended()) || (TRIAL && !!trialStart() && !trialOn())));
   let touching = null;
   // count today (computers) or start the clock (store apps). Only while not unlocked, and never past the 30th day.
   let settled = false;   // this device's settings have been read in (see the start below); nothing is counted before
@@ -142,7 +153,9 @@ window.UnwipLicence = (function () {
     const store = TRIAL && !ended() && trialStart();   // the trial ended
     if (on && !bar) {
       bar = document.createElement('div'); bar.id = 'lic-bar'; bar.className = 'lic-bar';
-      bar.innerHTML = webRetired() ? window.UnwipWebRetire.barText() : store
+      bar.innerHTML = webRetired() ? window.UnwipWebRetire.barText() : webLocked()
+        ? `<span><b>The browser version is for reading and exporting.</b> Your books are all here. To write in the browser, unlock Unwip with your licence. The app has a free 30-day trial.</span>${unlockButtons()}<a class="btn small lic-app" href="${GET_APP}" target="_blank" rel="noopener">Get the app</a>`
+        : store
         ? `<span><b>Your trial has ended.</b> Your books are safe: you can still read, export and sync them. To keep writing, unlock Unwip once for every platform.</span>${unlockButtons()}`
         : `<span>Unwip’s free period has ended. Your books are all here: you can read them and export everything (Scrivener, Word, Markdown, a full backup). To keep writing, enter a licence key.</span><button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>`;
       wire(bar);
@@ -156,7 +169,7 @@ window.UnwipLicence = (function () {
   function unlockButtons() {
     return (hook('buy') ? `<button class="btn small primary" type="button" data-lic="buy">Buy Unwip</button>` : '')
       + (hook('signIn') ? `<button class="btn small" type="button" data-lic="signIn">I already bought it · Sign in</button>` : '')
-      + (!hook('buy') && !hook('signIn') && !STORE ? `<button class="btn small primary" type="button" data-lic="key">Enter licence key…</button>` : '');
+      + ((!hook('buy') && !hook('signIn') && !STORE) || (BROWSER && !hook('signIn')) ? `<button class="btn small${hook('buy') ? '' : ' primary'}" type="button" data-lic="key">Enter licence key…</button>` : '');
   }
   function wire(host) {
     host.querySelectorAll('[data-lic]').forEach(b => b.onclick = async () => {
@@ -304,5 +317,5 @@ window.UnwipLicence = (function () {
     settled = true;
     await refresh(); setTimeout(maybeWarn, 8000);
   })();
-  return { check, clean, dialog, refresh, settingsSection, addSource, nudge, startTrial, get state() { return state; }, get paused() { return paused(); }, get trial() { return TRIAL ? { started: trialStart() || null, left: trialLeft(), on: trialOn(), useDays: USE_DAYS, used: USE_DAYS ? usedDays().length : null } : null; }, STORE, TRIAL, buySheet, haveCode, hook, launchHello, TRIAL_DAYS, BETA_ENDS, _test: { decode, appMajor } };
+  return { webLocked, browser: BROWSER, check, clean, dialog, refresh, settingsSection, addSource, nudge, startTrial, get state() { return state; }, get paused() { return paused(); }, get trial() { return TRIAL ? { started: trialStart() || null, left: trialLeft(), on: trialOn(), useDays: USE_DAYS, used: USE_DAYS ? usedDays().length : null } : null; }, STORE, TRIAL, buySheet, haveCode, hook, launchHello, TRIAL_DAYS, BETA_ENDS, _test: { decode, appMajor } };
 })();

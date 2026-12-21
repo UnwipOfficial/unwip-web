@@ -2837,18 +2837,20 @@
     const inMs = rootOf(id).kind === 'manuscript';
     const f0 = findNode(id), par = f0 && f0.parent;
     const asChapter = inMs && (!par || par.root || folderHolds(par) === 'chapters');
-    const blocks = await docBlocks(id, asChapter ? titleMode() : 'none');
+    const blocks = await withPics(await docBlocks(id, asChapter ? titleMode() : 'none'));
     const map = docsMap(blocks), out = Clip.exportFromBlocks(blocks, exportSettings(), { fontMap: map });
     await api.clipboardWrite(out.html, out.text);
     openNewGoogleDoc(`"${esc(findNode(id).node.title)}"`, map);
   }
+  // the book's scene break and header pictures, for Copy for Docs and Send to Google Docs (ornaments.js)
+  const withPics = blocks => window.UnwipOrnaments ? window.UnwipOrnaments.intoBlocks(blocks) : blocks;
   async function copyDocForDocs(id) {
     id = id || S.docId; if (!id) return;
     await flushSave();
     const inMs = rootOf(id).kind === 'manuscript';
     const f0 = findNode(id), par = f0 && f0.parent;
     const asChapter = inMs && (!par || par.root || folderHolds(par) === 'chapters');
-    const blocks = await docBlocks(id, asChapter ? titleMode() : 'none');
+    const blocks = await withPics(await docBlocks(id, asChapter ? titleMode() : 'none'));
     const doCopy = async (fontMap) => {
       const out = Clip.exportFromBlocks(blocks, exportSettings(), { fontMap });
       await api.clipboardWrite(out.html, out.text);
@@ -3009,11 +3011,15 @@
     // in the preview, "new page" means "new column"
     return html.replace(/page-break-before: always; break-before: page/g, 'break-before: column');
   }
-  // Kindle / EPUB preview: scene breaks as the book's scene break picture, as the EPUB will have them (ornaments.js)
+  // Kindle / EPUB preview: scene breaks as the book's scene break picture, and the header picture above each chapter
+  // heading, as the EPUB will have them (ornaments.js)
   function ebookScenePics(html) {
-    const O = window.UnwipOrnaments, d = TS ? bookDesign() : null, src = O && d ? O.url(d.sceneImg) : '';
-    if (!src) return html;
+    const O = window.UnwipOrnaments, d = TS ? bookDesign() : null, src = O && d ? O.url(d.sceneImg) : '', hsrc = O && d ? O.url(d.headImg) : '';
+    if (!src && !hsrc) return html;
     const box = document.createElement('div'); box.innerHTML = html;
+    // the header picture above each chapter heading, as the EPUB has it
+    if (hsrc) box.querySelectorAll('h1').forEach(h => { if (!(h.textContent || '').trim()) return; const p = document.createElement('p'); p.className = 'pv-hpic'; p.style.cssText = 'text-align:center;text-indent:0;margin:0 0 .4em'; p.innerHTML = `<img src="${esc(hsrc)}" alt="" style="width:${O.ebookWidth(d.headImg, true)}%;height:auto">`; h.before(p); });
+    if (!src) return box.innerHTML;
     box.querySelectorAll('p').forEach(p => { const t = p.textContent || ''; if (!t.trim() || !Clip.SCENE_BREAK.test(t) || p.querySelector('img')) return; p.innerHTML = `<img src="${esc(src)}" alt="" style="width:${O.ebookWidth(d.sceneImg)}%;height:auto">`; p.style.textAlign = 'center'; p.style.textIndent = '0'; });
     return box.innerHTML;
   }
@@ -3393,19 +3399,22 @@
         if (p) toast(`EPUB saved with ${chapters} chapter${chapters === 1 ? '' : 's'}.${settings.author ? '' : ' Tip: add your author name in Settings.'}`, '', 6000);
       } else if (kind === 'send') {
         const map = docsMap(PV.blocks);
-        const out = Clip.exportFromBlocks(PV.blocks, PV.smf ? smfStyle() : exportSettings(), { pageBreaks: true, plainRuns: PV.smf, fontMap: map });
+        const pvb = PV.smf ? PV.blocks : await withPics(PV.blocks);   // standard manuscript format keeps its #
+        const out = Clip.exportFromBlocks(pvb, PV.smf ? smfStyle() : exportSettings(), { pageBreaks: true, plainRuns: PV.smf, fontMap: map });
         await api.clipboardWrite(out.html, out.text);
         openNewGoogleDoc(PV.scope === 'doc' ? 'the chapter' : 'the book', map);
       } else if (kind === 'copy') {
-        const out = Clip.exportFromBlocks(PV.blocks, PV.smf ? smfStyle() : exportSettings(), { pageBreaks: true, plainRuns: PV.smf });
+        const pvb = PV.smf ? PV.blocks : await withPics(PV.blocks);
+        const out = Clip.exportFromBlocks(pvb, PV.smf ? smfStyle() : exportSettings(), { pageBreaks: true, plainRuns: PV.smf });
         await api.clipboardWrite(out.html, out.text);
         toast('Copied. Paste into Google Docs or Word with Ctrl+V.');
-        warnDocsFonts(PV.blocks, async map => { const o = Clip.exportFromBlocks(PV.blocks, exportSettings(), { pageBreaks: true, fontMap: map }); await api.clipboardWrite(o.html, o.text); toast('Copied with Docs-friendly fonts.'); });
+        warnDocsFonts(PV.blocks, async map => { const o = Clip.exportFromBlocks(pvb, exportSettings(), { pageBreaks: true, fontMap: map }); await api.clipboardWrite(o.html, o.text); toast('Copied with Docs-friendly fonts.'); });
       } else if (kind === 'docx') {
         const lang = ((await api.spellSettings().catch(() => ({ current: ['en-AU'] }))).current[0]) || 'en-AU';
         // a Word file keeps tracked changes as real Word tracked changes
         let wblocks = PV.blocks; Clip.keepChanges = true;
         try { wblocks = PV.scope === 'doc' ? await docBlocks(S.docId, titleMode()) : await compileManuscript(); } catch { wblocks = PV.blocks; } finally { Clip.keepChanges = false; }
+        if (!PV.smf) wblocks = await withPics(wblocks);
         const bytes = window.FolioDOCX.build(wblocks, PV.smf ? smfStyle() : S.project.style, { title: name, author: settings.author || '', page: PV.docPage, smf: PV.smf, pageBreaks: true, lang });
         const p = await api.exportBinary(bytes, name, 'docx', 'Word document');
         if (p) window.UnwipStart && window.UnwipStart.done('export');

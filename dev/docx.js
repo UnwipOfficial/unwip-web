@@ -74,7 +74,7 @@ window.FolioDOCX = (function () {
       // a hidden marker on each chapter heading, so a reader's copy can be matched back to the right chapter
       const bm = b.anchor ? (n => `<w:bookmarkStart w:id="${n}" w:name="unwip_${String(b.anchor).replace(/[^A-Za-z0-9_]/g, '').slice(0, 34)}"/><w:bookmarkEnd w:id="${n}"/>`)(5000 + (BM_ID++)) : '';
       body.push(`<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${bm}${runs}</w:p>`);
-      if (text.trim()) afterBreak = heading || !!scene;
+      if (text.trim() || b.scenePic) afterBreak = heading || !!scene || !!b.scenePic;   // a scene break picture counts as a break (ornaments.js)
     }
     const [pw, ph] = opts.page === 'Letter' ? [8.5, 11] : [8.27, 11.69];
     const sect = `<w:sectPr>${opts.smf ? '<w:headerReference w:type="default" r:id="rIdHeader"/>' : '<w:footerReference w:type="default" r:id="rIdFooter"/>'}

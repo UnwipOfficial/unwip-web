@@ -23,7 +23,9 @@ window.UnwipKit = (function () {
   // the shared library's sections as categories (optionally only some of them)
   function libCats(only) {
     const S = window.UnwipSymbols; if (!S) return [];
-    return S.SECTIONS.filter(([s]) => !only || only.includes(s)).map(([id, name]) => ({ id, name, items: S.inSection(id).map(k => ({ key: k, title: S.get(k).label, icon: S.icon(k), words: `${S.get(k).label} ${S.get(k).b1 || ''} ${name}` })) })).filter(c => c.items.length);
+    // the whole list also ends with what you've made (pieces.js): never a piece that already holds the one open
+    const mine = only || !window.UnwipPieces ? [] : window.UnwipPieces.cats(window.UnwipBuild && window.UnwipBuild.current);
+    return S.SECTIONS.filter(([s]) => !only || only.includes(s)).map(([id, name]) => ({ id, name, items: S.inSection(id).map(k => ({ key: k, title: S.get(k).label, icon: S.icon(k), words: `${S.get(k).label} ${S.get(k).b1 || ''} ${name}` })) })).filter(c => c.items.length).concat(mine.map(c => Object.assign(c, { left: mine.left || 0 })));
   }
   // host: an element to fill. opts: { id (remembers the category), cats, current, onPick(key, item), none (label for a
   // "no symbol" button), grid ('small' in a side panel) }
@@ -38,10 +40,17 @@ window.UnwipKit = (function () {
     let current = opts.current, q = '';
     host.classList.add('kit-sym');
     host.innerHTML = `<div class="kit-sym-top">${opts.none ? `<button type="button" class="chip kit-none ${current === 'none' ? 'on' : ''}" data-kit-none>${esc(opts.none)}</button>` : ''}
-      <select class="kit-cat" aria-label="Kind of symbol"><option value="recent">Recent</option>${cats.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}<option value="all">All</option></select></div>
+      <select class="kit-cat" aria-label="Kind of symbol"><option value="recent">Recent</option>${cats.filter(c => !c.mine).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}${cats.some(c => c.mine) ? `<optgroup label="Made by you">${cats.filter(c => c.mine).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</optgroup>` : ''}<option value="all">All</option></select></div>
       <input class="kit-find" type="search" placeholder="Find a symbol: lion, crow, skull, IV…" aria-label="Find a symbol" hidden>
-      <div class="kit-grid ${opts.grid === 'big' ? 'big' : ''}"></div>`;
+      <div class="kit-grid ${opts.grid === 'big' ? 'big' : ''}"></div>
+      <p class="kit-by">Icons by <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a></p>`;
     const sel = host.querySelector('.kit-cat'), grid = host.querySelector('.kit-grid'), find = host.querySelector('.kit-find');
+    // a piece of yours can sit in a frame (pieces.js): the row shows above your pieces, and the pick carries it
+    const PCF = window.UnwipPieces, FKEY = 'unwip-piece-frame';
+    let frame = (PCF && PCF.frameOf('x~' + (load(FKEY, '') || ''))) || { fr: 'none' };
+    const fbar = document.createElement('div'); fbar.className = 'kit-frames'; grid.before(fbar);
+    const inMine = () => cats.some(c => c.id === cat && c.mine);
+    const iconOf = it => it.mine && PCF && frame.fr !== 'none' && inMine() ? `<svg viewBox="-50 -50 100 100" width="34" height="34">${PCF.g(PCF.withFrame(it.key, frame))}</svg>` : it.icon;
     sel.value = cat;
     const words = it => (it.words || it.title || '').toLowerCase().split(/[^a-z0-9]+/);
     function fill() {
@@ -49,8 +58,12 @@ window.UnwipKit = (function () {
       let list = cat === 'recent' ? recent().map(k => byKey.get(k)) : cat === 'all' ? [...byKey.values()] : ((cats.find(c => c.id === cat) || {}).items || []);
       if (cat === 'all' && q) { const exact = list.filter(it => words(it).includes(q)); list = exact.length ? exact : list.filter(it => words(it).some(w => w.startsWith(q))); }
       grid.classList.toggle('all', cat === 'all');
-      grid.innerHTML = list.length ? list.map(it => `<button type="button" class="kit-s ${it.key === current ? 'on' : ''}" data-kit-sym="${esc(it.key)}" title="${esc(it.title)}" aria-label="${esc(it.title)}">${it.icon}</button>`).join('')
+      grid.innerHTML = list.length ? list.map(it => `<button type="button" class="kit-s ${it.key === current ? 'on' : ''}" data-kit-sym="${esc(it.key)}" title="${esc(it.title)}" aria-label="${esc(it.title)}">${iconOf(it)}</button>`).join('')
         : `<p class="kit-empty">${cat === 'recent' ? 'Symbols you pick show up here.' : 'Nothing matches.'}</p>`;
+      const mc = cats.find(c => c.id === cat && c.mine);
+      fbar.innerHTML = ''; fbar.hidden = !(mc && PCF);
+      if (mc && PCF) fbar.appendChild(PCF.frameBar(frame, f => { frame = f; keep(FKEY, PCF.withFrame('x', f).slice(2)); fill(); }));
+      if (mc && mc.left) grid.insertAdjacentHTML('beforeend', `<p class="kit-left">${mc.left === 1 ? '1 piece left out: it already holds the one you’re making, so it can’t go inside it.' : `${mc.left} pieces left out: they already hold the one you’re making, so they can’t go inside it.`}</p>`);
     }
     sel.onchange = () => { cat = sel.value; const s = load(CATS, {}) || {}; s[opts.id] = cat; keep(CATS, s); fill(); };
     find.oninput = () => { q = find.value.trim().toLowerCase(); fill(); };
@@ -58,8 +71,9 @@ window.UnwipKit = (function () {
       if (e.target.closest('[data-kit-none]')) { current = 'none'; if (opts.onPick) opts.onPick('none', null); return; }
       const b = e.target.closest('[data-kit-sym]'); if (!b) return;
       current = b.dataset.kitSym; useSym(current);
+      const it0 = byKey.get(current), out = it0 && it0.mine && PCF && inMine() ? PCF.withFrame(current, frame) : current;   // your piece, in the frame chosen above
       grid.querySelectorAll('.kit-s').forEach(x => x.classList.toggle('on', x === b));
-      if (opts.onPick) opts.onPick(current, byKey.get(current));
+      if (opts.onPick) opts.onPick(out, byKey.get(current));
     };
     fill();
     return { set(k) { current = k; fill(); }, refresh: fill };

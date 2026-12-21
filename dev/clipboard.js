@@ -389,7 +389,7 @@
         ? `<span style="${escAttr(`font-family: ${quoteFamily(font)}; font-size: ${size}pt`)}">&nbsp;</span>`
         : runs;
       parts.push(`<${tag} dir="ltr" style="${escAttr(css.join('; '))}">${inner}</${tag}>`);
-      if (!blank) prevWasBreakOrHeading = isBreak || isHeading;
+      if (!blank) prevWasBreakOrHeading = isBreak || isHeading || !!b.scenePic;   // a scene break picture counts as a break (ornaments.js)
     }
     // Same shape Google Docs uses for its own copies: no wrapping box around the paragraphs
     // (Docs drops a heading that sits first inside a wrapper), every block marked left-to-right.

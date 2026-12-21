@@ -84,5 +84,26 @@ window.UnwipOrnaments = (function () {
       U.modal({ title: o.title || 'Pick a picture', body, wide: true, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }] }).then(() => done(chosen));
     });
   }
-  return { list, url, label, valid, keyOf, isData, ready, png, aspect, ebookWidth, fromFile, pick };
+  // ---- Word export and Copy for Docs (owner, 21 Dec): the same pictures, put into the blocks those exports are made
+  // from. A scene break's characters become the picture (`scenePic`, so the next paragraph isn't indented); a chapter
+  // heading (h1) gets the header picture on a line above its words, inside the heading, so page breaks stay as they were.
+  // Standard manuscript format keeps the characters (it asks for #), so callers leave it out there.
+  async function intoBlocks(blocks, design) {
+    const d = design || (U.S.project && U.S.project.design) || {};
+    const sv = valid(d.sceneImg) ? d.sceneImg : '', hv = valid(d.headImg) ? d.headImg : '';
+    if (!sv && !hv) return blocks;
+    await ready([sv, hv]);
+    const run = (v, head) => { const p = png(v); if (!p) return null; const pct = ebookWidth(v, head); return { img: p, pct, w: 1000, h: Math.max(1, Math.round(1000 / aspect(v))) }; };
+    const SB = window.FolioClip && window.FolioClip.SCENE_BREAK;
+    return blocks.map(b => {
+      if (!b || !Array.isArray(b.runs)) return b;
+      const text = b.runs.map(r => r.br ? '' : (r.text || '')).join('');
+      if (sv && SB && b.tag === 'p' && text.trim() && SB.test(text) && !b.runs.some(r => r.img)) { const r = run(sv, false); if (r) return Object.assign({}, b, { runs: [r], align: 'center', scenePic: true }); }
+      if (hv && b.tag === 'h1' && text.trim()) { const r = run(hv, true); if (r) return Object.assign({}, b, { runs: [r, { br: true }, ...b.runs] }); }
+      return b;
+    });
+  }
+  // keep the open book's pictures ready, so an export that can't wait (docx.js is not async) still finds them
+  U.on('project', () => { try { const d = (U.S.project && U.S.project.design) || {}; ready([d.sceneImg, d.headImg]); } catch {} });
+  return { list, url, label, valid, keyOf, isData, ready, png, aspect, ebookWidth, fromFile, pick, intoBlocks };
 })();

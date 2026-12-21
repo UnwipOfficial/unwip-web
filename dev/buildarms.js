@@ -235,7 +235,17 @@
     const H = motto ? 290 : 244;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 ${H}" width="${size ? size * 200 / H : '100%'}" height="${size || '100%'}"><defs><clipPath id="${id}"><path d="${sh}"/></clipPath></defs>
       <g clip-path="url(#${id})">${field(d)}${ordinary(d)}</g>${bord}${chargeG(d, refs)}${extrasG(d)}
-      <path d="${sh}" fill="none" stroke="#1d1d1f" stroke-width="3.2" stroke-linejoin="round"/>${ribbon}</svg>`;
+      ${edgeSVG(d, sh)}${ribbon}</svg>`;
+  }
+  // the shield's own edge (owner, 21 Dec): part of the arms, so it shows the same wherever they are used. A metal rim is a
+  // dark line under a narrower metal one, so it has a fine border on both sides. Older arms have no `edge`: the thin line.
+  const EDGES = { line: 'Thin line', gold: 'Gold rim', silver: 'Silver rim', none: 'No edge' };
+  function edgeSVG(d, sh) {
+    const e = EDGES[d.edge] ? d.edge : 'line', P = (c, w) => `<path d="${sh}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`;
+    if (e === 'none') return '';
+    if (e === 'gold') return P('#4a3710', 10.5) + P('#c9a24e', 7.6);
+    if (e === 'silver') return P('#40454d', 10.5) + P('#d9dde3', 7.6);
+    return P('#1d1d1f', 3.2);
   }
 
   // ================================================================== THE HERALD'S DESCRIPTION, AND THE RULE OF COLOUR
@@ -320,16 +330,10 @@
   const TINCT = Object.entries(T).map(([k, v]) => ({ v: k, col: v[2], title: `${v[0]} (${v[1]})` }));
   const tinctLabel = v => T[v] ? `${T[v][0]} · ${T[v][1]}` : '';
   const mountTinct = (el, key, onPick) => K.swatches(el, { items: TINCT, value: key(), label: tinctLabel, onPick });
-  // the main symbol's choices: the library's sections, then your own runes and sigils
-  function chargeCats() {
-    const cats = K.libCats();
-    const runeItems = runes.flatMap(r => ((r.data && r.data.glyphs) || []).filter(g => (g.strokes || []).length).map(g => { const A = Object.assign(B.runes.blank(), r.data); const gw = B.runes.glyphW(A), gh = B.runes.glyphH(A);
-      return { key: `rune:${r.id}|${g.id}`, title: `${r.title}: ${g.name || (g.key || '').toUpperCase()}`, words: `${r.title} ${g.name || ''} ${g.key || ''} rune`, icon: `<svg viewBox="-8 -8 ${gw + 16} ${gh + 16}" class="kit-line">${B.runes.glyphG({ ...A, width: Math.max(A.width, 4) }, g, 'currentColor')}</svg>` }; }));
-    if (runeItems.length) cats.push({ id: 'my-runes', name: 'Your runes', items: runeItems.slice(0, 120) });
-    if (sigils.length) cats.push({ id: 'my-sigils', name: 'Your sigils', items: sigils.map(x => ({ key: `sigil:${x.id}`, title: `Sigil: ${x.title}`, words: `${x.title} sigil`, icon: `<svg viewBox="-104 -104 208 208" class="kit-line">${B.sigils.sigilG(Object.assign(B.sigils.blank(), x.data || {}), null, 'currentColor')}</svg>` })) });
-    return cats;
+  function chargeCats() {   // the library's sections, then everything you've made (pieces.js: your runes, sigils, insignias and other coats of arms)
+    return K.libCats();
   }
-  const chargeKey = () => d.charge === 'rune' && d.ref ? `rune:${d.ref.id}|${d.ref.glyph}` : d.charge === 'sigil' && d.ref ? `sigil:${d.ref.id}` : d.charge;
+  const chargeKey = () => d.charge === 'rune' && d.ref ? `rune:${d.ref.id}|${d.ref.glyph}` : d.charge === 'sigil' && d.ref ? `piece:${d.ref.id}` : d.charge;
   const ribbonIcon = k => `<svg viewBox="0 238 200 56" aria-hidden="true">${ribbonSVG(k, [''], 12, '#f4ecd8', '#000', 'ri' + k)}</svg>`;
   function drawAll() {
     const side0 = box.querySelector('.ar-side'), keepSide = side0 ? side0.scrollTop : 0, keepMain = box.scrollTop;
@@ -339,13 +343,14 @@
       <section class="ar-show"><div class="ar-shield" id="ar-shield"></div><div class="ar-blazon" id="ar-blazon"></div><div class="ar-warn" id="ar-warn"></div></section>
       <aside class="ar-side">
         <h3>Shield</h3><div class="ar-shapes">${Object.entries(SHAPES).map(([k, v]) => `<button type="button" class="ar-shape ${d.shape === k ? 'on' : ''}" data-shape="${k}" title="${v[0]}"><svg viewBox="0 0 200 240"><path d="${v[1]}"/></svg></button>`).join('')}</div>
+        <h3>Edge</h3><div class="ar-edges">${Object.entries(EDGES).map(([k, v]) => `<button type="button" class="chip ar-edge ${(EDGES[d.edge] ? d.edge : 'line') === k ? 'on' : ''}" data-edge="${k}">${v}</button>`).join('')}</div>
         <h3>Field</h3><div class="field"><select id="ar-div">${Object.entries(DIV).map(([k, v]) => `<option value="${k}" ${d.div === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>
         <div class="ar-sw" data-key="t1"></div>${d.div !== 'plain' ? '<div class="ar-sw" data-key="t2"></div>' : ''}
         <h3>Band <small>(ordinary)</small></h3><div class="field"><select id="ar-ord">${Object.entries(ORD).map(([k, v]) => `<option value="${k}" ${d.ord === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>
         ${d.ord !== 'none' ? '<div class="ar-sw" data-key="t3"></div>' : ''}
         <h3>Symbols <small>(charges)</small></h3>
         <div id="ar-symbols"></div>
-        ${runes.length || sigils.length ? '' : '<p class="bm-help">Runes and sigils you make in Build show up here too.</p>'}
+        ${runes.length || sigils.length ? '' : '<p class="bm-help">Coats of arms, sigils, insignias and runes you make in Build show up here too, under Made by you.</p>'}
         ${d.charge !== 'none' ? `<div class="field"><label>How many</label><div class="chip-row" id="ar-count">${[1, 2, 3, 4].map(n => `<button type="button" class="chip ${d.count === n ? 'on' : ''}" data-n="${n}">${n}</button>`).join('')}</div></div><div class="ar-sw" data-key="t4"></div>
           <div class="field"><label>Arrangement</label><div class="chip-row" id="ar-layout">${layoutsFor(d.count || 1).map(k => `<button type="button" class="chip ${(d.layout || 'auto') === k || (!layoutsFor(d.count || 1).includes(d.layout || 'auto') && k === 'auto') ? 'on' : ''}" data-layout="${k}">${k === 'custom' ? '✋ ' : ''}${LAYOUTS[k][0]}</button>`).join('')}</div>
             <p class="bm-help">${d.layout === 'custom' ? 'Drag the symbols on the shield to move them. Pick another arrangement to go back.' : 'Tap a symbol on the shield for its size and turn handles. Dragging one moves it to Where I put them.'}</p></div>
@@ -367,6 +372,7 @@
     box.querySelector('.ar-side').scrollTop = keepSide; box.scrollTop = keepMain;
     const re = () => { drawAll(); ctx.changed(); };
     $$('.ar-shape', box).forEach(b => b.onclick = () => { d.shape = b.dataset.shape; re(); });
+    $$('.ar-edge', box).forEach(b => b.onclick = () => { d.edge = b.dataset.edge; $$('.ar-edge', box).forEach(x => x.classList.toggle('on', x === b)); re(); });
     $('#ar-div', box).onchange = e => { d.div = e.target.value; re(); };
     $('#ar-ord', box).onchange = e => { d.ord = e.target.value; re(); };
     $$('.ar-sw', box).forEach(s => { const k = s.dataset.key; mountTinct(s, () => d[k], v => { d[k] = v; paint(); ctx.changed(); }); });
@@ -463,8 +469,12 @@
     $('#ar-warn', box).innerHTML = notes.length ? `<b>Heralds’ rule of colour</b><p>Metal (gold, silver) goes on colour, and colour on metal, so arms can be read from far away. Here ${esc(notes.join('; '))}. It’s your world, so break the rule if you mean to: real arms sometimes do.</p>` : '';
   }
   async function refsFor(item) { const r = item.data && item.data.ref; return { item: r && r.id ? await B.get(r.id) : null }; }
+  // the shield's own extent in the picture (viewBox units), so a frame can centre the shield, not the picture
+  // (pieces.js); a motto takes the box down to the bottom of the picture
+  const BOX = { heater: [10, 10, 190, 232], french: [10, 10, 190, 232], kite: [10, 8, 190, 234], round: [2, 24, 198, 220], banner: [14, 10, 186, 232], lozenge: [6, 6, 194, 236] };
+  function outline(data) { const d = Object.assign(blank(), data || {}), b = (BOX[d.shape] || BOX.heater).slice(); if (d.mottoOn && (d.motto || '').trim()) { b[0] = Math.min(b[0], 4); b[2] = Math.max(b[2], 196); b[3] = 288; } return b; }
   B.editors.arms = {
-    blank, open,
+    blank, open, outline,
     thumb: item => B.svgURL(armsSVG(Object.assign(blank(), item.data || {}), it === item ? refs : { item: null }, 200)),
     picture: async item => { const dd = Object.assign(blank(), item.data || {}), svg = armsSVG(dd, await refsFor(item), 1400); const H = dd.mottoOn && (dd.motto || '').trim() ? 290 : 244; return B.svgCanvas(svg, Math.round(1400 * 200 / H), 1400); },
     toBook: async item => {
