@@ -725,7 +725,7 @@ window.UnwipDropbox = (function () {
     if (!auto() && st.pending) return { cls: 'pending', text: short ? 'Not synced · Sync' : 'Changes on this device aren’t in Dropbox yet.' };
     return { cls: 'ok', text: `Synced ${ago(st.last)}` };
   }
-  const CLOUD = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.4 4.4 0 0 0 7 18z"/></svg>';
+  const CLOUD = '<svg class="dbx-logo" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M6 2.5 0 6.3l6 3.8 6-3.8zm12 0-6 3.8 6 3.8 6-3.8zM0 13.9l6 3.8 6-3.8-6-3.8zm18-3.8-6 3.8 6 3.8 6-3.8zM6 19l6 3.8 6-3.8-6-3.8z"/></svg>';   // Dropbox's own mark (owner, 22 Dec); the cloud is for any other service
   function render() {
     const head = document.querySelector('.lib-head-right'); if (!head) return;
     let pill = document.getElementById('dbx-pill');

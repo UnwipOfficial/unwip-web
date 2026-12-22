@@ -243,12 +243,14 @@ window.UnwipNames = (function () {
       <input type="text" class="ng-own" data-own="${part}" placeholder="or type your own" value="${pick[part] && !lists[part].includes(pick[part]) ? esc(pick[part]) : ''}">
       ${opts.onUse ? `<button type="button" class="btn small ghost ng-use" data-use="${part}" title="Change only the ${word[part]} and keep the rest of the name as it is">Use ${word[part]} only</button>` : ''}</div>`;
     const tabsRow = () => opts.only ? '' : `<div class="ng-tabs" role="tablist">${Object.entries(TABS).map(([k, v]) => `<button type="button" role="tab" class="ng-tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${v.name}</button>`).join('')}</div>`;
-    const chips = hist => Object.entries(STYLES).filter(([, v]) => !!v.hist === hist).map(([k, v]) => `<button type="button" class="chip ${st.style === k ? 'on' : ''}" data-style="${k}">${v.name}</button>`).join('');
+    // the name styles in one drop-down (owner, 21 Dec: two rows of chips were cluttered): the usual ones, then Historic
+    const opt = hist => Object.entries(STYLES).filter(([, v]) => !!v.hist === hist).map(([k, v]) => `<option value="${k}" ${st.style === k ? 'selected' : ''}>${v.name}</option>`).join('');
+    const styleBox = () => `<label class="ng-style"><span class="ng-lab">Style</span><select data-style-pick aria-label="Name style">${opt(false)}<optgroup label="Historic">${opt(true)}</optgroup></select></label>`;
     const draw = () => {
       if (st.tab === 'people') {
         body.innerHTML = `${tabsRow()}
-        <div class="ng-opts"><div class="chip-row">${chips(false)}</div><div class="chip-row ng-hist"><span class="ng-lab">Historic</span>${chips(true)}</div>
-          <div class="ng-row2"><div class="chip-row">${[['any', 'Any'], ['f', 'Feminine'], ['m', 'Masculine']].map(([k, l]) => `<button type="button" class="chip small ${st.lean === k ? 'on' : ''}" data-lean="${k}">${l}</button>`).join('')}</div>
+        <div class="ng-opts">
+          <div class="ng-row2">${styleBox()}<div class="chip-row">${[['any', 'Any'], ['f', 'Feminine'], ['m', 'Masculine']].map(([k, l]) => `<button type="button" class="chip small ${st.lean === k ? 'on' : ''}" data-lean="${k}">${l}</button>`).join('')}</div>
           <label class="check"><input type="checkbox" data-opt="middle" ${st.middle ? 'checked' : ''}> Middle name</label>
           <label class="check"><input type="checkbox" data-opt="handle" ${st.handle ? 'checked' : ''}> Player handle (LitRPG)</label></div>
           ${S2().note ? `<p class="hint ng-note">${esc(S2().note)}</p>` : ''}</div>
@@ -267,7 +269,7 @@ window.UnwipNames = (function () {
         <p class="hint">Click one to pick it. These are built from plain word lists at random on this device (no AI), so treat them as a starting point and change what you like.</p>`;
       }
       $$('[data-tab]', body).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; save(); if (st.tab !== 'people') { otherPick = ''; rollOther(); } draw(); });
-      $$('[data-style]', body).forEach(b => b.onclick = () => { st.style = b.dataset.style; save(); for (const k of Object.keys(pick)) pick[k] = ''; rollAll(); draw(); });
+      $$('[data-style-pick]', body).forEach(b => b.onchange = () => { st.style = b.value; save(); for (const k of Object.keys(pick)) pick[k] = ''; rollAll(); draw(); });
       $$('[data-lean]', body).forEach(b => b.onclick = () => { st.lean = b.dataset.lean; save(); pick.first = ''; pick.middle = ''; roll('first'); roll('middle'); rollAll(); draw(); });
       $$('[data-opt]', body).forEach(c => c.onchange = () => { st[c.dataset.opt] = c.checked; save(); rollAll(); draw(); });
       $$('[data-roll]', body).forEach(b => b.onclick = () => { roll(b.dataset.roll); draw(); });

@@ -479,6 +479,6 @@ window.UnwipStuck = (function () {
   const VIEWS = { home, interview: interviewView, fifty: fiftyView, why: (b, s) => whyView(b, s), messy: messyView, steps: stepsView, patterns: patternsView };
 
   const btn = $('#btn-stuck');
-  if (btn) { btn.innerHTML = `<span class="stuck-ic">${I.flame}</span><span class="tb-label">Spark</span>`; btn.onclick = () => openStuck(); }
+  if (btn) { btn.innerHTML = `<span class="stuck-ic">${I.giSparkles}</span><span class="tb-label">Spark</span>`; btn.onclick = () => openStuck(); }
   return { open: openStuck, interview, editInterview, startMessy, stopMessy, isMessy: () => !!messy, renderSteps };
 })();

@@ -7,6 +7,11 @@ window.UnwipPCSync = (function () {
   if (!api || api.web || !api.syncStatus) return null;
   const { S, esc } = U;
   const CLOUD = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.4 4.4 0 0 0 7 18z"/></svg>';
+  // which mark the chip shows (owner, 21 Dec): Dropbox's own when the book is in Dropbox, a computer when it is only on
+  // this one, the cloud for any other service
+  const DROPBOX = '<svg class="pcs-dbx" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="#0061fe" d="M6 2.5 0 6.3l6 3.8 6-3.8zm12 0-6 3.8 6 3.8 6-3.8zM0 13.9l6 3.8 6-3.8-6-3.8zm18-3.8-6 3.8 6 3.8 6-3.8zM6 19l6 3.8 6-3.8-6-3.8z"/></svg>';
+  const DEVICE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="1.6"/><path d="M8.5 20h7M12 16.5V20"/></svg>';
+  const mark = () => !status ? CLOUD : status.provider === 'dropbox' ? DROPBOX : status.provider === 'none' && /^This (PC|Mac)$/.test(status.label || '') ? DEVICE : CLOUD;
   const APP = { dropbox: 'Dropbox', onedrive: 'OneDrive', gdrive: 'Google Drive', icloud: 'iCloud' };
   let status = null, seenAt = 0, busy = false;
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(); };
@@ -27,7 +32,7 @@ window.UnwipPCSync = (function () {
       let pill = document.getElementById('pc-sync-pill');
       if (!pill) { pill = document.createElement('button'); pill.id = 'pc-sync-pill'; head.insertBefore(pill, head.firstChild); pill.onclick = click; }
       pill.className = 'dbx-pill pcs-pill ' + s.cls; pill.hidden = !s.text;
-      pill.innerHTML = CLOUD + (s.cls === 'warn' || s.cls === 'news' ? '<b class="dbx-warn">⚠</b>' : '') + `<span>${esc(s.text)}</span>` + (status && status.provider !== 'none' ? `<span class="pcs-act">${busy ? 'Checking…' : doneNote || '↻ Sync now'}</span>` : '');
+      pill.innerHTML = mark() + (s.cls === 'warn' || s.cls === 'news' ? '<b class="dbx-warn">⚠</b>' : '') + `<span>${esc(s.text)}</span>` + (status && status.provider !== 'none' ? `<span class="pcs-act">${busy ? 'Checking…' : doneNote || '↻ Sync now'}</span>` : '');
       pill.title = s.long || s.text;
     }
     // beside the book's name while writing
@@ -36,7 +41,7 @@ window.UnwipPCSync = (function () {
       let mini = document.getElementById('pc-sync-mini');
       if (!mini) { mini = document.createElement('button'); mini.id = 'pc-sync-mini'; tb.appendChild(mini); mini.onclick = click; }
       mini.className = 'pcs-mini ' + s.cls; mini.hidden = !s.text;
-      mini.innerHTML = CLOUD + (s.cls === 'warn' || s.cls === 'news' ? '<b class="dbx-warn">⚠</b>' : '') + `<span class="pcs-lab">${status && status.provider !== 'none' ? (busy ? 'Checking…' : doneNote || 'Sync') : 'This PC'}</span>`;
+      mini.innerHTML = mark() + (s.cls === 'warn' || s.cls === 'news' ? '<b class="dbx-warn">⚠</b>' : '') + `<span class="pcs-lab">${status && status.provider !== 'none' ? (busy ? 'Checking…' : doneNote || 'Sync') : 'This PC'}</span>`;
       mini.title = (s.long || s.text) + (S.slug && status && status.provider !== 'none' ? '' : '');
     }
   }

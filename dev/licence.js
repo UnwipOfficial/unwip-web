@@ -40,7 +40,16 @@ window.UnwipLicence = (function () {
   // Only the plain browser version: not Unwip Dev, not the App Store app (it is built from the same files), not the
   // PC/Mac app. Switched on at launch with the other launch switches; off until then, so nothing changes for anyone.
   let WEB_NEEDS_LICENCE = false;
-  try { if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && window.__UNWIP_WEB_LIC_TEST) WEB_NEEDS_LICENCE = true; } catch {}
+  // Two weeks' notice (owner, 22 Dec): someone who already used the browser version before launch can keep writing there
+  // up to and including WEB_LAST_DAY. On an iPhone or iPad, where the App Store app is the only other way, the two weeks
+  // run from the day that app is out (IOS_APP_DAY, set with its link when Apple releases it); until then, no end.
+  // Someone new to it gets no notice period. Which one this browser is, is decided once and kept (`licWeb`).
+  let WEB_LAST_DAY = '2027-02-11', IOS_APP_DAY = null, IOS_APP_URL = '';
+  const WEB_NOTICE_DAYS = 14;
+  try {
+    const t = window.__UNWIP_WEB_LIC_TEST;
+    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && t) { WEB_NEEDS_LICENCE = true; if (t.last) WEB_LAST_DAY = t.last; if (t.iosDay) { IOS_APP_DAY = t.iosDay; IOS_APP_URL = t.iosUrl || ''; } }
+  } catch {}
   // checks on this machine can stand in for the PC/Mac app with the web build (__UNWIP_AS_APP), as welcome.py does
   let asApp = false; try { asApp = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && !!window.__UNWIP_AS_APP; } catch {}
   const BROWSER = !!(api && api.web) && !STORE && !window.UnwipNative && !window.UNWIP_DEV && !asApp;
@@ -102,6 +111,7 @@ window.UnwipLicence = (function () {
     state = k ? await check(k) : { ok: false, why: 'empty' };
     if (!state.ok) for (const src of sources) { try { const r = await src(); if (r && r.ok) { state = r; break; } } catch {} }
     await touchDay();
+    await decideWeb();
     apply();
     return state;
   }
@@ -111,7 +121,8 @@ window.UnwipLicence = (function () {
   const daysLeft = () => BETA_ENDS ? Math.ceil((new Date(BETA_ENDS + 'T00:00:00') - Date.now()) / 864e5) : Infinity;
   // the trial on this device. Store apps: the start date (later: Apple's free "30-day Trial" item gives it).
   // Computers: the days Unwip was open, by this device's own date (kept in this device's settings, never synced).
-  const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dayOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const localDay = () => dayOf(new Date());
   const usedDays = () => { const v = S.settings && S.settings.licUsed; return Array.isArray(v) ? v : []; };
   const trialStart = () => { if (USE_DAYS) return usedDays().length ? 1 : 0; const v = S.settings && S.settings.licTrial; return v ? +new Date(v) : 0; };
   const trialLeft = () => {
@@ -123,7 +134,25 @@ window.UnwipLicence = (function () {
   // the web version's second month after the App Store app is out, and after it closes (webretire.js): read and export
   // only for everyone, licence or not (it's leaving)
   const webRetired = () => { try { return !!(window.UnwipWebRetire && window.UnwipWebRetire.readOnly()); } catch { return false; } };
-  const webLocked = () => WEB_NEEDS_LICENCE && BROWSER && !state.ok;
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  // the last day this browser can write without a licence ('' = no end yet: an iPhone or iPad before its app is out)
+  function webLastDay() {
+    if (!IOS) return WEB_LAST_DAY;
+    if (!IOS_APP_DAY) return '';
+    const d = new Date(IOS_APP_DAY + 'T12:00:00'); d.setDate(d.getDate() + WEB_NOTICE_DAYS);
+    const end = dayOf(d); return end > WEB_LAST_DAY ? end : WEB_LAST_DAY;
+  }
+  const webRule = () => WEB_NEEDS_LICENCE && BROWSER && !state.ok;
+  const webKind = () => (S.settings && S.settings.licWeb) || '';   // 'before' | 'new' | '' (not decided yet: never locked)
+  const webNotice = () => webRule() && webKind() === 'before' && (!webLastDay() || localDay() <= webLastDay());
+  const webLocked = () => webRule() && !!webKind() && !webNotice();
+  // once, as soon as this device's settings are in and before the first-open setup can mark anything
+  async function decideWeb() {
+    if (!WEB_NEEDS_LICENCE || !BROWSER || webKind() || !settled) return;
+    let before = !!(S.settings && S.settings.onboarded);
+    if (!before) { try { before = ((await api.listProjects()) || []).length > 0; } catch { before = true; } }   // can't tell: be kind
+    try { S.settings = await api.setSettings({ licWeb: before ? 'before' : 'new' }); } catch {}
+  }
   const paused = () => webRetired() || webLocked() || (!state.ok && ((ended()) || (TRIAL && !!trialStart() && !trialOn())));
   let touching = null;
   // count today (computers) or start the clock (store apps). Only while not unlocked, and never past the 30th day.
@@ -163,13 +192,33 @@ window.UnwipLicence = (function () {
     } else if (!on && bar) bar.remove();
     closeWelcome();   // the old store welcome card: the first-open welcome (onboard.js) took its place
     trialPill();
+    noticeBar();
+  }
+  // the notice on the main screen while those two weeks run; × hides it for 3 days, but not in the last 3
+  function noticeBar() {
+    let b = document.getElementById('lic-webnote'); const home = document.getElementById('write-home');
+    const end = webLastDay(), left = end ? Math.round((new Date(end + 'T12:00:00') - new Date(localDay() + 'T12:00:00')) / 864e5) : 99;
+    let quiet = 0; try { quiet = +localStorage.getItem('unwip-webnote-quiet') || 0; } catch {}
+    if (!home || !webNotice() || (left > 3 && Date.now() - quiet < 3 * 864e5)) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'lic-webnote'; b.className = 'sf-banner wr-banner'; }
+    if (b.parentNode !== home) home.prepend(b);
+    const when = end ? new Date(end + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : '';
+    const app = IOS ? IOS_APP_URL : GET_APP, retire = window.UnwipWebRetire;
+    b.innerHTML = `<span><b>Unwip 1.0 is here.</b> ${when ? `You can keep writing in the browser until ${when}.` : 'You can keep writing in the browser until two weeks after the App Store app is out.'} After that, writing here needs a licence. Your books stay here to read and export.</span>`
+      + (app ? `<a class="btn small primary" href="${esc(app)}" target="_blank" rel="noopener">Get the app</a>` : '')
+      + (retire && retire.saveAll ? '<button class="btn small" type="button" data-save>Save everything to a file</button>' : '')
+      + (hook('signIn') ? '<button class="btn small" type="button" data-lic="signIn">Sign in</button>' : '') + '<button class="btn small" type="button" data-lic="key">Enter licence key…</button>'
+      + (left > 3 ? '<button class="gs-x" type="button" aria-label="Hide for 3 days" data-x>×</button>' : '');
+    wire(b);
+    const sv = b.querySelector('[data-save]'); if (sv) sv.onclick = e => retire.saveAll(e.currentTarget);
+    const x = b.querySelector('[data-x]'); if (x) x.onclick = () => { try { localStorage.setItem('unwip-webnote-quiet', String(Date.now())); } catch {} b.remove(); };
   }
   // Buy and Sign in come from the native app and account.js when they're there; a key box otherwise
   const hook = name => (window.UnwipNative && window.UnwipNative[name]) || (window.UnwipAccount && window.UnwipAccount[name]) || null;
   function unlockButtons() {
     return (hook('buy') ? `<button class="btn small primary" type="button" data-lic="buy">Buy Unwip</button>` : '')
       + (hook('signIn') ? `<button class="btn small" type="button" data-lic="signIn">I already bought it · Sign in</button>` : '')
-      + ((!hook('buy') && !hook('signIn') && !STORE) || (BROWSER && !hook('signIn')) ? `<button class="btn small${hook('buy') ? '' : ' primary'}" type="button" data-lic="key">Enter licence key…</button>` : '');
+      + ((!hook('buy') && !hook('signIn') && !STORE) || BROWSER ? `<button class="btn small${hook('buy') || hook('signIn') ? '' : ' primary'}" type="button" data-lic="key">Enter licence key…</button>` : '');
   }
   function wire(host) {
     host.querySelectorAll('[data-lic]').forEach(b => b.onclick = async () => {
@@ -254,6 +303,7 @@ window.UnwipLicence = (function () {
   function nudge() {
     if (Date.now() - nudged < 4000) return; nudged = Date.now();
     if (webRetired()) return U.toast(window.UnwipWebRetire.nudgeText(), '', 8000);
+    if (webLocked()) { const b = hook('signIn'); U.toastAction('The browser version is for reading and exporting. Writing here needs a licence.', b ? 'Sign in' : 'Enter licence key…', async () => { if (b) { await b(); refresh(); } else dialog(); }, 8000); return; }
     if (TRIAL && !ended()) { const b = hook('buy') || hook('signIn'); U.toastAction('Your trial has ended, so writing is paused. Reading, exporting and syncing still work.', hook('buy') ? 'Buy Unwip' : b ? 'Sign in' : 'OK', async () => { if (b) { await b(); refresh(); } }, 8000); return; }
     U.toastAction('Unwip’s free period has ended, so new writing is paused. Reading and exporting still work.', 'Enter licence key…', () => dialog(), 8000);
   }
@@ -262,6 +312,12 @@ window.UnwipLicence = (function () {
   // computers: still open past midnight counts the next day too
   if (USE_DAYS) { let day = localDay(); setInterval(() => { const d = localDay(); if (d !== day) { day = d; refresh(); } }, 60e3); }
   document.addEventListener('click', () => { if (document.getElementById('lic-trial')) setTimeout(trialPill, 50); });   // the phone's views swap headers
+
+  // the browser's last day passing with the page still open, and the main screen coming back
+  if (WEB_NEEDS_LICENCE && BROWSER) {
+    let was = false; setInterval(() => { const n = webLocked(); if (n !== was) apply(); was = n; }, 30e3);
+    U.on('library', () => setTimeout(noticeBar, 0));
+  }
 
   // ---- the heads-up before the end date
   function maybeWarn() {
@@ -313,9 +369,9 @@ window.UnwipLicence = (function () {
     // really saved here. It used to wait for the main screen or 4 seconds, and a slow device could pass those 4 seconds
     // first: it looked like a new device, the trial started quietly and the launch window for people already using
     // Unwip never showed (18 Dec). Nothing else (an account, the web version closing) can count the day before this.
-    if (TRIAL) for (let i = 0; i < 300 && !S.settingsRead; i++) await new Promise(r => setTimeout(r, 100));
+    if (TRIAL || (WEB_NEEDS_LICENCE && BROWSER)) for (let i = 0; i < 300 && !S.settingsRead; i++) await new Promise(r => setTimeout(r, 100));
     settled = true;
     await refresh(); setTimeout(maybeWarn, 8000);
   })();
-  return { webLocked, browser: BROWSER, check, clean, dialog, refresh, settingsSection, addSource, nudge, startTrial, get state() { return state; }, get paused() { return paused(); }, get trial() { return TRIAL ? { started: trialStart() || null, left: trialLeft(), on: trialOn(), useDays: USE_DAYS, used: USE_DAYS ? usedDays().length : null } : null; }, STORE, TRIAL, buySheet, haveCode, hook, launchHello, TRIAL_DAYS, BETA_ENDS, _test: { decode, appMajor } };
+  return { webLocked, webNotice, browser: BROWSER, check, clean, dialog, refresh, settingsSection, addSource, nudge, startTrial, get state() { return state; }, get paused() { return paused(); }, get trial() { return TRIAL ? { started: trialStart() || null, left: trialLeft(), on: trialOn(), useDays: USE_DAYS, used: USE_DAYS ? usedDays().length : null } : null; }, STORE, TRIAL, buySheet, haveCode, hook, launchHello, TRIAL_DAYS, BETA_ENDS, _test: { decode, appMajor } };
 })();

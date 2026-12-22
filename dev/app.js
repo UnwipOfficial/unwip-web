@@ -19,7 +19,7 @@
     }
   };
   const ROOTS = [
-    { kind: 'manuscript', title: 'Manuscript', icon: 'book' },
+    { kind: 'manuscript', title: 'Manuscript', icon: 'giOpenBook' },
     { kind: 'characters', title: 'Characters', icon: 'person' },
     { kind: 'places', title: 'Places', icon: 'pin' },
     { kind: 'items', title: 'Items', icon: 'gem' },
@@ -196,7 +196,7 @@
   $('#btn-library').innerHTML = I.back;
   $('#btn-export').innerHTML = I.preview;
   $('#btn-settings').innerHTML = I.gear; $('#btn-settings-lib').innerHTML = I.gear;
-  $('#sprint-bolt').innerHTML = I.bolt; $('#rp-refresh-ic').innerHTML = I.refresh;
+  $('#sprint-bolt').innerHTML = I.giStopwatch; $('#rp-refresh-ic').innerHTML = I.refresh;
   $('#btn-style').innerHTML = I.style;
   $('#btn-writer').innerHTML = I.writer;
   $('#btn-cmdk').innerHTML = I.goto + `<span class="cmdk-lbl">Go to or do</span><span class="cmdk-key">${/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</span>`; $('#btn-panel').innerHTML = I.panel; $('#btn-binder').innerHTML = I.panel.replace('M15 4.5v15', 'M9 4.5v15'); if (/Mac|iPhone|iPad/.test(navigator.userAgent)) $('#btn-binder').dataset.tip = 'Hide or show the left panel · ⌘⇧['; $('#ex-caret').innerHTML = I.caretDown; $('#ex-btn-ic').innerHTML = I.export || I.doc || '';
@@ -1963,7 +1963,7 @@
     const todayW = writtenOn(today());
     if (daily) {
       const pct = Math.min(100, Math.round(todayW / daily * 100));
-      $('#st-today').innerHTML = `Today ${fmt(todayW)} / ${fmt(daily)}<span class="goal-bar ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></span>`;
+      $('#st-today').innerHTML = `<span class="st-goal">${I.giTarget}</span>Today ${fmt(todayW)} / ${fmt(daily)}<span class="goal-bar ${pct >= 100 ? 'done' : ''}"><i style="width:${pct}%"></i></span>`;
     } else $('#st-today').innerHTML = '';
     $('#st-today').previousElementSibling.classList.toggle('hidden', !daily);
     if (goals.total) {
@@ -3867,7 +3867,7 @@
     else { if (hasHighlights) clearRvHighlights(); hideTip(); revResult = null; }
   }
   $('#btn-revise').onclick = () => setRevise(!S.revise);
-  { const rb = $('#btn-revise'); if (rb && !rb.querySelector('svg')) rb.innerHTML = I.revise + '<span>Revise</span>'; }
+  { const rb = $('#btn-revise'); if (rb && !rb.querySelector('svg')) rb.innerHTML = I.giPencil + '<span>Revise</span>'; }
   $('#rp-close').onclick = () => setRevise(false);
 
   function scheduleRevise() { clearTimeout(revTimer); revTimer = setTimeout(runRevise, 450); }
@@ -4204,7 +4204,7 @@
       lbl.textContent = S.brk.lead ? `Sprint in ${time}` : `Break ${time}${nextUp}`; b.classList.add('running'); bar.style.width = (100 - left / (S.brk.minutes * 60000) * 100) + '%';
       b.title = S.brk.lead ? 'Your sprint starts when this reaches 0:00. Click to start now or cancel.' : 'On a break. Click to skip it or stop.';
       document.body.classList.remove('sprinting');
-      fl.innerHTML = S.brk.lead ? `${I.bolt}<span>Sprint in</span><b>${time}</b>` : `☕<span>Break</span><b>${time}</b>`; fl.classList.toggle('hidden', !document.body.classList.contains('writer'));
+      fl.innerHTML = S.brk.lead ? `${I.giStopwatch}<span>Sprint in</span><b>${time}</b>` : `☕<span>Break</span><b>${time}</b>`; fl.classList.toggle('hidden', !document.body.classList.contains('writer'));
       return;
     }
     if (!S.sprint) {
@@ -4221,7 +4221,7 @@
     b.classList.add('running'); b.title = 'Sprint running. Click to see how it’s going, or to stop early.';
     document.body.classList.add('sprinting');
     const hit = !!(S.sprint.goal && words >= S.sprint.goal);   // goal reached: the pill (and the Sprint button) go green
-    fl.innerHTML = `${hit ? '✓' : I.bolt}<span>${time}</span><b>${fmt(words)}</b>${S.sprint.goal ? `<span>/ ${fmt(S.sprint.goal)}</span>` : '<span>words</span>'}`;
+    fl.innerHTML = `${hit ? '✓' : I.giStopwatch}<span>${time}</span><b>${fmt(words)}</b>${S.sprint.goal ? `<span>/ ${fmt(S.sprint.goal)}</span>` : '<span>words</span>'}`;
     fl.classList.toggle('goal', hit); b.classList.toggle('goal', hit);
     fl.classList.toggle('hidden', !document.body.classList.contains('writer'));
   }
@@ -4508,8 +4508,8 @@
         ${dial({ pct: daily ? week / (daily * 7) : 0, big: fmt(week), small: daily ? `of ${fmt(daily * 7)}` : 'words', label: 'This week', color: goalColor('week') })}
         ${dial({ pct: g.total ? total / g.total : 0, big: g.total ? Math.floor(total / g.total * 100) + '%' : fmt(total), small: g.total ? `${fmt(total)} / ${fmt(g.total)}` : 'words', label: 'Manuscript', color: goalColor('book') })}
         <div class="stat-stack">
-          <div class="stat-card flame"><span class="ic">${I.flame}</span><b>${st.current}</b><span>${st.current ? `day streak<br><small>best ${st.best}</small>` : st.best ? `day streak<br><small>best ${st.best} · write today to start again</small>` : `day streak<br><small>write today to start one</small>`}</span></div>
-          <button type="button" class="stat-card bolt" id="g-sprints" title="See every sprint"><span class="ic">${I.bolt}</span><b>${bestWpm || '–'}</b><span>best sprint wpm<br><small>${sprints.length} sprints${avgWpm ? ` · avg ${avgWpm}` : ''} ›</small></span></button>
+          <div class="stat-card flame"><span class="ic">${I.giFlame}</span><b>${st.current}</b><span>${st.current ? `day streak<br><small>best ${st.best}</small>` : st.best ? `day streak<br><small>best ${st.best} · write today to start again</small>` : `day streak<br><small>write today to start one</small>`}</span></div>
+          <button type="button" class="stat-card bolt" id="g-sprints" title="See every sprint"><span class="ic">${I.giStopwatch}</span><b>${bestWpm || '–'}</b><span>best sprint wpm<br><small>${sprints.length} sprints${avgWpm ? ` · avg ${avgWpm}` : ''} ›</small></span></button>
         </div>
       </div>
       ${paceText(g, total) ? `<div class="pace">${paceText(g, total)}</div>` : ''}
@@ -4552,10 +4552,10 @@
         ${dial({ pct: daily ? todayW / daily : 0, big: fmt(todayW), small: daily ? `of ${fmt(daily)}` : 'words', label: `Today <button type="button" class="dial-copy" data-copy="${todayW}" title="Copy today’s word count (${todayW}), to paste into a spreadsheet or a chat"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>`, color: goalColor('today'), size: 120 })}
         ${dial({ pct: daily ? week / (daily * 7) : 0, big: fmt(week), small: daily ? `of ${fmt(daily * 7)}` : 'words', label: 'This week', color: goalColor('week'), size: 120 })}
         <div class="stat-stack">
-          <div class="stat-card flame"><span class="ic">${I.flame}</span><b>${st.current}</b><span>${st.current ? `day streak<br><small>best ${st.best}</small>` : st.best ? `day streak<br><small>best ${st.best} · write today to start again</small>` : `day streak<br><small>write today to start one</small>`}</span></div>
-          <div class="stat-card"><span class="ic">${I.book}</span><b>${fmt(totalWords)}</b><span>words in your manuscripts<br><small>${totalWords ? `≈ ${fmt(Math.max(1, Math.round(totalWords / 280)))} paperback page${Math.max(1, Math.round(totalWords / 280)) === 1 ? '' : 's'}` : 'nothing written yet'}</small></span></div>
+          <div class="stat-card flame"><span class="ic">${I.giFlame}</span><b>${st.current}</b><span>${st.current ? `day streak<br><small>best ${st.best}</small>` : st.best ? `day streak<br><small>best ${st.best} · write today to start again</small>` : `day streak<br><small>write today to start one</small>`}</span></div>
+          <div class="stat-card"><span class="ic">${I.giOpenBook}</span><b>${fmt(totalWords)}</b><span>words in your manuscripts<br><small>${totalWords ? `≈ ${fmt(Math.max(1, Math.round(totalWords / 280)))} paperback page${Math.max(1, Math.round(totalWords / 280)) === 1 ? '' : 's'}` : 'nothing written yet'}</small></span></div>
         </div>
-        ${daily ? '' : `<button class="btn ghost small dash-setgoal" id="dash-setgoal">Set a daily goal</button>`}
+        ${daily ? '' : `<button class="btn ghost small dash-setgoal" id="dash-setgoal">${I.giTarget}Set a daily goal</button>`}
       </div>
       <div class="dash-card chart-card"><div class="chart-cap"><span>Last 14 days</span><span>${daily && todayW >= daily ? 'Goal met today! · ' : daily ? `${fmt(Math.max(0, daily - todayW))} to go today · ` : ''}<button class="link-btn" id="dash-history">Full history ›</button></span></div>${historyChart(allDays, daily)}</div>`;
     const dh = $('#dash-history'); if (dh) dh.onclick = () => window.UnwipHistory && window.UnwipHistory.open();

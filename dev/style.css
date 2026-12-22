@@ -799,7 +799,7 @@ body.in-mood .editor-wrap { overflow: hidden; }
 .tl-ev.dragging { cursor: grabbing; opacity: .85; z-index: 3; }
 .tl-ev b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-ev span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-empty { position: absolute; top: 70px; left: 20px; width: min(440px, calc(100vw - 120px)); max-width: 440px; text-align: left; color: var(--muted); }
+.tl-empty { cursor: default; user-select: none; -webkit-user-select: none; pointer-events: none; position: absolute; top: 70px; left: 20px; width: min(440px, calc(100vw - 120px)); max-width: 440px; text-align: left; color: var(--muted); }
 .tl-empty b { display: block; color: var(--text); margin-bottom: 6px; }
 .tl-unplaced { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .tl-unplaced .hint { color: var(--faint); font-size: 12px; }
@@ -3150,7 +3150,7 @@ body.litrpg .editor p.lit-sys, body.litrpg #editor p.lit-sys { margin: .5em auto
 .ng-tabs::-webkit-scrollbar { display: none; }
 .ng-tab { flex: none; padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; margin-bottom: -1px; }
 .ng-tab:hover { color: var(--text); } .ng-tab.on { color: var(--text); border-bottom-color: var(--accent); }
-.ng-hist { align-items: center; } .ng-lab { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-right: 2px; }
+.ng-style { display: flex; align-items: center; gap: 8px; } .ng-style select { min-width: 210px; } .ng-lab { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-right: 2px; }
 .ng-note { margin: 0; }
 .ng-use { margin-top: 4px; align-self: flex-start; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ng-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
@@ -4719,3 +4719,15 @@ html.touch-device .ur-btn.icon-btn { min-width: 36px; min-height: 36px; }
   .pc-wax { flex: none; }
 }
 #mp-opts .pc-lab { background: var(--paper); border-radius: 999px; padding: 3px 8px; box-shadow: 0 1px 3px rgba(0,0,0,.12); color: var(--text); }
+/* the game-icons.net pictures on Unwip's buttons (appicons-data.js): filled and detailed, so a size up from the line icons */
+svg.gi { display: block; flex: none; }
+.plan-nav button svg.gi, .btn.stuck-top svg.gi, .sprint-top .bolt svg.gi, #btn-revise svg.gi { width: 18px; height: 18px; }
+.sprint-top .bolt { width: auto; height: auto; }
+.plan-nav button span[data-icon] { width: 18px; justify-items: center; }
+.ms-ic { display: inline-block; vertical-align: -3px; margin: 0 3px 0 -3px; }
+.ms-ic svg.gi { width: 15px; height: 15px; }
+.st-goal { display: inline-block; vertical-align: -3px; margin-right: 5px; }
+.st-goal svg.gi { width: 14px; height: 14px; }
+.dash-setgoal { display: inline-flex; align-items: center; gap: 6px; }
+.dash-setgoal svg.gi { width: 16px; height: 16px; }
+.pl-stats .pl-flame { display: inline-block; vertical-align: -3px; margin-right: 4px; color: #d9541e; }

@@ -67,6 +67,16 @@ window.UnwipTimeline = (function () {
   }
 
   const THREAD_COLOURS = ['#34528a', '#a8362a', '#3f6b35', '#b07a14', '#6d4a9c', '#1f7a82', '#b0527a', '#5d5850'];
+  let tlGrow = 0;
+  // the last day of the month a day falls in: the world's calendar on story days, the real one for dates
+  function monthEnd(d, T) {
+    const C = T.mode === 'days' && window.UnwipCalendar && window.UnwipCalendar.on ? window.UnwipCalendar : null;
+    try {
+      if (C) { const w = C.fromDay(d), len = +((C.calendar.months[w.m] || [])[1]) || 0; return len >= w.d ? d + (len - w.d) : d; }
+      if (T.mode === 'dates') { const dt = new Date(d * 86400000); return d + (new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate() - dt.getUTCDate()); }
+    } catch {}
+    return d;
+  }
   function renderTimeline() {
     const T = tl();
     const tv = $('#timeline-view');
@@ -83,6 +93,9 @@ window.UnwipTimeline = (function () {
     // event sat three days from the end). The days now run at least to the edge of the view and a week past the
     // last event, so there is always somewhere to drag to.
     max = Math.max(max + 7, min + 12, min + Math.ceil(((tv && tv.clientWidth) || 1200) / px));
+    // ...and to the end of that month (owner, 21 Dec: scrolled to the end of January it stopped at the 18th), plus any
+    // months added by scrolling to the end (`tlGrow`, this session only)
+    max = monthEnd(Math.max(max, tlGrow), T);
     const width = (max - min + 1) * px;
     // lanes
     let lanes;
@@ -150,7 +163,7 @@ window.UnwipTimeline = (function () {
         ${chapterList().length ? '<button class="btn small" id="tl-fromch">Add events from chapters</button>' : ''}
         <button class="btn small primary" id="tl-add">+ Event</button>
       </div>
-      <div class="tl-scroll" id="tl-scroll">
+      <div class="tl-scroll" id="tl-scroll" data-first="${min}" data-last="${max}">
         <div class="tl-inner" style="width:${width + 160}px">
           <div class="tl-axis ${C ? 'cal' : ''}" style="margin-left:${side}px;width:${width}px">${ticks.map(d => `<span style="left:${(d - min) * px}px">${tick(d)}</span>`).join('')}${moonMarks()}</div>
           ${lanes.map(ln => `
@@ -168,7 +181,7 @@ window.UnwipTimeline = (function () {
                 }).join('')}
               </div>
             </div>`).join('')}
-          ${!shown.length ? `<div class="tl-empty">${T.events.length ? (F.length > 1 && !anyMode ? 'These characters aren’t in any event together yet.' : 'No events for this character yet.') : '<b>No events yet</b>Add the key moments of your story: battles, births, journeys, betrayals. Link each to a chapter and the characters involved, then follow one character’s path with the filter above.'}</div>` : ''}
+          ${!shown.length ? `<div class="tl-empty">${T.events.length ? (F.length > 1 && !anyMode ? 'These characters aren’t in any event together yet.' : 'No events for this character yet.') : 'Add key moments, births, deaths, battles etc.'}</div>` : ''}
         </div>
       </div>
       ${unplaced.length ? `<div class="tl-unplaced"><b>Not on the ${T.mode === 'dates' ? 'calendar' : 'timeline'} yet:</b> ${unplaced.map(e => `<button class="tl-chip" data-id="${e.id}">${esc(e.title || 'Untitled')}</button>`).join('')}<span class="hint">Click one to give it a ${T.mode === 'dates' ? 'date' : 'day'}.</span></div>` : ''}
@@ -195,6 +208,13 @@ window.UnwipTimeline = (function () {
       setTimeout(() => { const off = ev => { if (!m.contains(ev.target) && !ev.target.closest('#tl-filter')) { m.remove(); document.removeEventListener('mousedown', off, true); } }; document.addEventListener('mousedown', off, true); }, 0);
     };
     $('#tl-zoom', tv).onchange = e => { T.zoom = +e.target.value; scheduleMeta(); renderTimeline(); };
+    // scrolled to the end: the next month joins on, and the view stays where it was
+    const sc = $('#tl-scroll', tv);
+    if (sc) sc.addEventListener('scroll', () => {
+      if (sc.dataset.growing || sc.scrollLeft + sc.clientWidth < sc.scrollWidth - px * 2) return;
+      sc.dataset.growing = '1'; tlGrow = max + 1; const x = sc.scrollLeft, y = sc.scrollTop;
+      requestAnimationFrame(() => { renderTimeline(); const n = $('#tl-scroll'); if (n) { n.scrollLeft = x; n.scrollTop = y; } });
+    }, { passive: true });
     $('#tl-add', tv).onclick = () => editEvent(null);
     const calB = $('#tl-cal', tv); if (calB) calB.onclick = async () => { if (await window.UnwipCalendar.setup()) renderTimeline(); };
     const fromCh = $('#tl-fromch', tv); if (fromCh) fromCh.onclick = addEventsFromChapters;

@@ -224,7 +224,7 @@ window.UnwipPlay = (function () {
     const pieces = [...index.pieces].sort((a, b) => (b.updated || 0) - (a.updated || 0));
     box.innerHTML = `
       <div class="pl-head"><div><h1>Play</h1><p>A practice space. Nothing here counts towards your books, so it can be as messy as you like.</p></div>
-        <div class="pl-stats"><div><b>🔥 ${streak()}</b><span>day streak</span></div><div><b>${fmt(week)}</b><span>words this week</span></div><div><b>${index.pieces.length}</b><span>pieces</span></div><div><b>${done.size}/${EXERCISES.length}</b><span>exercises done</span></div></div></div>
+        <div class="pl-stats"><div><b><span class="pl-flame">${window.ICONS.giFlame}</span>${streak()}</b><span>day streak</span></div><div><b>${fmt(week)}</b><span>words this week</span></div><div><b>${index.pieces.length}</b><span>pieces</span></div><div><b>${done.size}/${EXERCISES.length}</b><span>exercises done</span></div></div></div>
       <section class="pl-today">
         <div class="pl-today-label">${promptOffset ? 'Another story starter' : 'Today’s story starter'}</div>
         <div class="pl-today-text">${esc(p)}</div>

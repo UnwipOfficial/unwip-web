@@ -24,7 +24,7 @@ window.UnwipBuild = (function () {
   const SY = () => window.UnwipSymbols;
   const symIc = (sym, fallback) => SY() && SY().ui(sym) ? `<span class="bd-ic">${SY().ui(sym, 26)}</span>` : `<span>${fallback}</span>`;
   const kindIc = k => symIc(KINDS[k].sym, KINDS[k].icon);
-  (function tabIcons() { if (!SY()) return; for (const [t, sym] of [['write', 'quillink'], ['play', 'gamepad'], ['build', 'hammer'], ['world', 'globe']]) { const b = document.querySelector(`#lib-tabs [data-tab="${t}"]`); if (b && !b.querySelector('svg') && SY().ui(sym)) b.innerHTML = SY().ui(sym, 17) + `<span>${esc(b.textContent)}</span>`; } })();
+  (function tabIcons() { if (!SY()) return; for (const [t, own, sym] of [['write', 'giQuill'], ['play', 'giDice'], ['build', 'giCastle'], ['world', '', 'globe']]) { const b = document.querySelector(`#lib-tabs [data-tab="${t}"]`), ic = own ? window.ICONS[own] : SY().ui(sym, 17); if (b && !b.querySelector('svg') && ic) b.innerHTML = ic + `<span>${esc(b.textContent)}</span>`; } })();
   // new magic systems, rune alphabets, sigils and insignia are offered at the Lore level; ones you already made always show
   const LORE_KINDS = new Set(['magic', 'runes', 'sigil', 'insignia', 'tree', 'person']);   // (skill trees: Lore, like character sheets; owner, 19 Dec)
   // phones stop at Detail: Open World pieces (Lore) made on an iPad or computer are listed in Build there and open
@@ -477,6 +477,6 @@ window.UnwipBuild = (function () {
   // what a book can borrow from Build (runes and sigils as coat-of-arms charges, alphabets for a sigil's ring)
   async function all(kind) { await refresh(); const out = []; for (const h of items.filter(x => !kind || x.kind === kind)) { const it = await get(h.id); if (it) out.push(it); } return out; }
 
-  { const bb = document.getElementById('btn-build-book'); if (bb) { bb.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V9l3-2 3 2v3h4V9l3-2 3 2v12z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/><path d="M7 7V3M17 7V3"/></svg><span class="tb-label">Build</span>'; bb.onclick = () => fromBook(); } }
+  { const bb = document.getElementById('btn-build-book'); if (bb) { bb.innerHTML = window.ICONS.giCastle + '<span class="tb-label">Build</span>'; bb.onclick = () => fromBook(); } }
   return { KINDS, editors, render, refresh, open, close, create, newPerson, fromBook, flush, get from() { return ret; }, get current() { return cur ? cur.id : null; }, readMap, writeMap, get, put, all, svgCanvas, svgURL, loadFonts, copyCanvas, savePNG, canvasBytes, addToBook, gearFor, get items() { return items; } };
 })();
