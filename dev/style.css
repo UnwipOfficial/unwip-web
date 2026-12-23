@@ -104,6 +104,13 @@ select, input { font: inherit; color: inherit; }
 .project-card { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 18px 18px 16px; cursor: pointer; min-height: 150px; display: flex; flex-direction: column; transition: transform .12s, box-shadow .12s, border-color .12s; }
 .project-card:hover { box-shadow: var(--shadow); border-color: var(--faint); transform: translateY(-1px); }
 .project-card .pc-spine { width: 34px; height: 4px; border-radius: 4px; background: var(--accent); margin-bottom: 14px; opacity: .8; }
+/* synced / backup / on this device, beside the coloured bar (owner, 23 Dec; cardmarks.js) */
+.pc-marks { position: absolute; left: 64px; top: 11px; display: flex; gap: 7px; align-items: center; padding: 2px 4px; border-radius: 6px; cursor: help; }
+.pc-marks span { display: inline-flex; }
+.pc-marks .on { color: var(--good, #2f8f4e); }
+.pc-marks .off { color: var(--muted); opacity: .6; }
+.pc-marks .warn { color: var(--warn, #c8861a); }
+.pc-marks:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .project-card h3 { margin: 0 0 6px; font: 600 18px/1.25 Georgia, "Times New Roman", serif; }
 .project-card .pc-meta { color: var(--muted); font-size: 12.5px; margin-top: auto; }
 .project-card .pc-more { position: absolute; top: 10px; right: 8px; opacity: 0; }
@@ -243,6 +250,9 @@ body.writer .side-x, body.writer #rp-close { display: none !important; }
 .section-label { grid-column: 1 / -1; font-size: 13px; letter-spacing: .8px; text-transform: uppercase; color: var(--text); font-weight: 700; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
 .section-label::after { content: ""; display: block; width: 28px; height: 3px; border-radius: 2px; background: var(--accent); margin-top: 5px; }
 .section-label:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+/* a smaller heading inside a Settings section (23 Dec: four sections became Spelling and corrections, four became About Unwip) */
+.set-sub { grid-column: 1 / -1; font-size: 12px; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-top: 10px; }
+.set-sub .sl-now { display: inline-block; vertical-align: 1px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: .3px; text-transform: none; background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
 .section-label .sl-now { display: inline-block; vertical-align: 1px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: .3px; text-transform: none; color: var(--good); background: rgba(60, 160, 100, .14); background: color-mix(in srgb, var(--good) 14%, transparent); }
 /* tips in Settings: small and grey, all alike */
 .set-grid .hint { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin-top: 6px; }
@@ -2658,7 +2668,6 @@ body.pf-quiet .toasts .toast:not(.warn):not(.with-action) { display: none; }
 .mp-opts .chip.act { border-style: dashed; }
 
 /* ================= BUILD ================= */
-.bd-rune-ic { font-family: "Segoe UI Historic", "Noto Sans Runic", Georgia, serif; font-weight: 700; color: var(--accent); }
 .bd-row { margin-top: 6px; }
 .bd-row h1 { font-size: 17px; }
 .bd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
@@ -4726,6 +4735,10 @@ svg.gi { display: block; flex: none; }
 .plan-nav button span[data-icon] { width: 18px; justify-items: center; }
 .ms-ic { display: inline-block; vertical-align: -3px; margin: 0 3px 0 -3px; }
 .ms-ic svg.gi { width: 15px; height: 15px; }
+/* all three levels have a picture now (owner, 23 Dec): in a book's narrow panel the word must stay beside it */
+.mode-switch button { white-space: nowrap; }
+#mode-switch button { flex: 1 1 auto; padding: 5px 3px; }
+#mode-switch .ms-ic { margin: 0 2px 0 0; }
 .st-goal { display: inline-block; vertical-align: -3px; margin-right: 5px; }
 .st-goal svg.gi { width: 14px; height: 14px; }
 .dash-setgoal { display: inline-flex; align-items: center; gap: 6px; }

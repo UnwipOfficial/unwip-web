@@ -55,9 +55,9 @@
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
 
   const LIB = 'Unwip';
-  const CONFLICT = /\s*\(([^()]*?)(?:['’]s)?\s*conflicted copy[^()]*\)/i;
+  const CONFLICT = /\s*\((?:([^()]*?)(?:['’]s)?\s*conflicted copy[^()]*|[^()]+)\)(?=\.(?:html|json)$)/i;
   // the same rules as the PC (main.js), so a book's folder is named the same on every device
-  const slugify = name => { let n = (name || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim().replace(/^[_@~.\s]+/, '').slice(0, 60).replace(/[. ]+$/, '').trim() || 'Untitled'; if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(n)) n += ' book'; return n; };
+  const slugify = name => { let n = (name || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim().replace(/^[_@~.\s]+/, '').slice(0, 60).replace(/[\uD800-\uDBFF]$/, '').replace(/[. ]+$/, '').trim() || 'Untitled'; if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(n)) n = /\./.test(n) ? 'Book ' + n : n + ' book'; return n; };
   const safeId = id => String(id).replace(/[^a-zA-Z0-9_-]/g, '');
   const pdir = slug => `${LIB}/${String(slug).replace(/[/\\]/g, '')}`;
   const deviceName = (() => { const u = navigator.userAgent; return /iPad|Macintosh.*Mobile|Macintosh.*Touch/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac (browser)' : /Windows/.test(u) ? 'PC (browser)' : 'browser'; })();   // "On this browser only" (it was 'This browser': "On this This browser only")
@@ -440,7 +440,7 @@
     async conflicts(slug) {
       const out = [];
       for (const [sub, kind] of [['', 'project'], ['docs', 'doc']]) {
-        for (const f of (await FS.list(sub ? `${pdir(slug)}/${sub}` : pdir(slug))).files) { const m = CONFLICT.exec(f); if (!m) continue; out.push({ file: sub ? `${sub}/${f}` : f, kind, device: m[1].trim() || 'another device', original: f.replace(CONFLICT, '') }); }
+        for (const f of (await FS.list(sub ? `${pdir(slug)}/${sub}` : pdir(slug))).files) { const m = CONFLICT.exec(f); if (!m) continue; out.push({ file: sub ? `${sub}/${f}` : f, kind, device: (m[1] || '').trim() || 'another device', original: f.replace(CONFLICT, '') }); }
       }
       return out.filter(c => c.kind === 'doc' ? /\.html$/.test(c.original) : c.original === 'project.json');
     },

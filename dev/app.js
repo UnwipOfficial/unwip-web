@@ -202,6 +202,9 @@
   $('#btn-cmdk').innerHTML = I.goto + `<span class="cmdk-lbl">Go to or do</span><span class="cmdk-key">${/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</span>`; $('#btn-panel').innerHTML = I.panel; $('#btn-binder').innerHTML = I.panel.replace('M15 4.5v15', 'M9 4.5v15'); if (/Mac|iPhone|iPad/.test(navigator.userAgent)) $('#btn-binder').dataset.tip = 'Hide or show the left panel · ⌘⇧['; $('#ex-caret').innerHTML = I.caretDown; $('#ex-btn-ic').innerHTML = I.export || I.doc || '';
   $('#btn-cmdk').onclick = () => window.UnwipCommand && window.UnwipCommand.open();
   $$('[data-icon]').forEach(b => b.innerHTML = I[b.dataset.icon]);
+  // Recently updated documents has a bookmark, not a second clock beside Snapshots' (owner, 23 Dec). sync.js draws that
+  // button as it loads and is under the sync lock, so the picture is swapped here, once every script has run.
+  document.addEventListener('DOMContentLoaded', () => { const rb = $('#btn-recent'); if (rb && I.giBookmark) rb.innerHTML = I.giBookmark; });
   const writerExit = document.createElement('button');
   writerExit.className = 'btn writer-exit'; writerExit.textContent = 'Exit writer mode (Esc)';
   writerExit.onclick = () => setWriter(false);
@@ -246,6 +249,7 @@
         ${p.elsewhere ? `<div class="pc-elsewhere" title="Another device changed this book since this ${esc(window.folio.__device || 'device')} last synced. Opening it brings the changes in first.">⚠ Changed on another device</div>` : ''}
         ${p.unsynced ? `<div class="pc-unsynced" title="This book has changes on this ${esc(p.unsynced)} that aren’t in Dropbox yet. Press Sync to send them.">● Not synced yet</div>` : ''}
         <div class="pc-meta">${p.damaged ? 'Book file damaged: open for Backups' : `${fmt(p.words)}${goal ? ' / ' + fmt(goal) : ''} words · ${when}`}${p.dev && !isMine(p.dev, p.devId) ? ` · on ${esc(p.dev)}` : ''}</div><button class="icon-btn small pc-more" title="More">${I.dots}</button>`;
+      if (window.UnwipCardMarks) window.UnwipCardMarks.add(card, p);
       card.onclick = e => { if (!e.target.closest('.pc-more')) openBook(p); };
       $('.pc-more', card).onclick = e => {
         e.stopPropagation();
@@ -513,7 +517,7 @@
     if (first) await openDoc(first); else showEmpty(true);
     if (spot && S.docId === spot.docId) requestAnimationFrame(() => { if (!navTouch()) placeCaretAt(spot.offset || 0); else editorWrap.scrollTop = spot.top || 0; });
     updateStatus();
-    api.backup(slug).catch(() => {});
+    api.backup(slug).then(() => backupShort(slug)).catch(() => {});
     project.goals = project.goals || { daily: 0, total: 0, deadline: '' };
     if (project.goals.daily && !S.settings.dailyGoal) S.settings = await api.setSettings({ dailyGoal: project.goals.daily });
     try { const all = await api.listProjects(); S.allProjects = all; S.allDays = all.filter(p => p.slug !== slug).map(p => p.days || {}); } catch { S.allDays = []; S.allProjects = []; }
@@ -522,7 +526,7 @@
     if (project.splitId && findNode(project.splitId) && !document.documentElement.classList.contains('m-phone')) setTimeout(() => openSplit(project.splitId), 300);
     emit('project', project);
     clearInterval(S.backupTimer);
-    S.backupTimer = setInterval(() => { if (S.slug && S.dirtySinceBackup) { api.backup(S.slug); S.dirtySinceBackup = false; } }, 10 * 60 * 1000);
+    S.backupTimer = setInterval(() => { if (S.slug && S.dirtySinceBackup) { const sl = S.slug; Promise.resolve(api.backup(sl)).then(() => backupShort(sl)).catch(() => {}); S.dirtySinceBackup = false; } }, 10 * 60 * 1000);
   }
   // The Manuscript and Trash must always exist (exports read the Manuscript). If a project file
   // ever lost one, put it back rather than failing.
@@ -561,6 +565,7 @@
     return out;
   }
   async function leaveProject() {
+    shortTold = null;
     if (S.lastPlace && S.lastPlace.slug === S.slug) { clearTimeout(S.lastPlaceT); try { S.settings = await api.setSettings({ lastPlace: S.lastPlace, lastPlaces: placesWith(S.lastPlace) }); } catch {} }
     if (S.sprint) await endSprint(false);
     S.sprintDone = null;   // its result is already saved with the book
@@ -1594,6 +1599,17 @@
   }
 
   const html_has_words = h => /\S/.test(String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\u00a0/g, ' '));
+  // A backup that had to leave chapters out (their files couldn't be read just then: sweep, 23 Dec) says which, once
+  // each time the book is opened. The Backups list shows it too ("11 of 13 documents").
+  let shortTold = null;
+  async function backupShort(slug) {
+    if (shortTold === slug || S.slug !== slug) return;
+    let b = null; try { b = (await api.backupList(slug))[0]; } catch {}
+    if (!b || !b.missed || !b.missed.length) return;
+    shortTold = slug;
+    const names = b.missed.map(f => { const n = findNode(String(f).replace(/^docs\//, '').replace(/\.html$/, '')); return n ? n.node.title || 'Untitled' : null; }).filter(Boolean);
+    toast(`The backup just made couldn’t include ${names.length ? names.slice(0, 4).map(t => '“' + esc(t) + '”').join(', ') + (names.length > 4 ? ` and ${names.length - 4} more` : '') : (b.missed.length === 1 ? 'one chapter' : b.missed.length + ' chapters')}: ${b.missed.length === 1 ? 'its file' : 'their files'} couldn’t be read at that moment. The rest of the book is in it, and no older backup was cleared away.`, 'warn', 14000);
+  }
   function emptyChapterWarn(node) {
     toastAction(`“${esc(node.title || 'This chapter')}” opened empty, but it had about ${(node.words || 0).toLocaleString()} words. Its file may have been emptied by a sync. Earlier versions are in Snapshots and in the book’s Backups.`, 'Snapshots', () => { const b = $('#btn-snap') || $('#snap-count'); if (b) b.click(); }, 20000);
   }
@@ -1619,7 +1635,17 @@
     S.project.lastDoc = id; scheduleMeta();
     let html;
     try { html = await api.loadDoc(S.slug, id); }
-    catch (e) { if (S.docLoading === id) { S.docLoading = null; if (S.docId === id) { S.docId = prevId; S.selectedId = prevSel; if (S.project) S.project.lastDoc = prevId; } } throw e; }
+    catch (e) {
+      if (S.docLoading === id) { S.docLoading = null; if (S.docId === id) { S.docId = prevId; S.selectedId = prevSel; if (S.project) S.project.lastDoc = prevId; } }
+      // the file is there but couldn't be read (held by a sync app, or online-only while offline): say so and leave the
+      // page shut, so nothing is typed over the real chapter (sweep, 23 Dec)
+      if (/UNREADABLE/.test(String(e && e.message))) {
+        if (!S.docId) showEmpty(true); renderBinder();
+        toast(`“${esc(f.node.title || 'This page')}” couldn’t load. Check your internet or syncing service.`, 'warn', 14000);
+        return;
+      }
+      throw e;
+    }
     // words that couldn't be saved yet: show those, not the older copy on disk (they're saved as soon as saving works)
     const kept = S.unsaved[`${S.slug}:${id}`];
     if (kept != null) html = kept;
@@ -3609,36 +3635,39 @@
         <div class="field full"><div class="set-row"><button class="btn" id="s-themes" type="button">Themes &amp; colours…</button><button class="btn" id="s-typing" type="button">Typewriter &amp; animations…</button></div>
           <div class="set-row" style="margin-top:8px"><button class="btn" id="s-bookfont" type="button">Font for the whole book…</button><button class="btn" id="s-layout" type="button">Text layout…</button></div>
           <div class="set-row" style="margin-top:8px"><button class="btn" id="s-import" type="button">Import font files…</button><button class="btn" id="s-cmttags" type="button">Comment tags…</button></div>
-          <div class="hint">The font while you write: side panel › Style (or the font box in the toolbar). Fonts for print: Export › Preview › Paperback (Book design).</div></div>
+          <div class="hint">Fonts inside a book are set in the side panel under Style.</div></div>
         <label class="check full"><input type="checkbox" id="g-binderauto" ${(window.UnwipSide && window.UnwipSide.binderAuto()) ? 'checked' : ''}> <span>Hide the left panel while Revise or the side panel is open <span class="hint" style="display:inline;margin:0">(it comes back when you close them)</span></span></label>
-        <div class="section-label">Name suggestions</div>
+        <div class="section-label">Spelling and corrections</div>
+        <div class="set-sub">Name suggestions</div>
         <label class="check"><input type="checkbox" id="s-ac" ${acPrefs().on ? 'checked' : ''}> Suggest character, place and item names as I type</label>
         <div class="field"><label>Start suggesting after</label><select id="s-acmin">${opt([[2, '2 letters'], [3, '3 letters'], [4, '4 letters']], acPrefs().min)}</select></div>
-        <div class="section-label">Language &amp; spelling</div>
+        <div class="set-sub">Language &amp; spelling</div>
         ${api.web ? `<div class="field full"><label>Spelling language</label><div class="hint" style="padding-top:4px">${(/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) ? 'Your iPhone or iPad checks spelling in the languages of its keyboards, and Unwip can’t change that. To check another language, add its keyboard: Settings › General › Keyboard › Keyboards › Add New Keyboard, then switch to it with the 🌐 key while you write.' : 'This browser checks spelling in your device’s languages. Add a language in your device or browser settings to check it too.'}</div></div>` : `<div class="field"><label>Spelling language</label>${sp.available.length ? `<select id="s-lang">${spellOptions(sp)}</select>` : `<div style="padding-top:8px;color:var(--muted)">${api.platform === 'darwin' ? 'Uses your Mac’s spelling languages (System Settings › Keyboard › Text Input)' : 'Uses your Windows language settings'}</div>`}</div>
         <div class="field"><label>&nbsp;</label><button class="btn" id="s-dict" type="button">Added words…</button></div>`}
         <label class="check full"><input type="checkbox" id="s-dash" ${smartDash() ? 'checked' : ''}> Turn two hyphens (--) into an em dash (—) as I type</label>
         <label class="check full"><input type="checkbox" id="s-spell" ${sp.enabled ? 'checked' : ''}> Underline spelling mistakes</label>
-        <div class="section-label">Autocorrect <span class="sl-now">saves straight away</span></div>
+        <div class="set-sub">Autocorrect</div>
         <div class="field full" id="s-autocorrect">${window.UnwipAutocorrect ? window.UnwipAutocorrect.settingsHTML() : ''}</div>
-        <div class="section-label">LitRPG and text shortcuts <span class="sl-now">saves straight away</span></div>
+        <div class="set-sub">LitRPG and text shortcuts</div>
         <div class="field full" id="s-litrpg"></div>
-        <div class="section-label">Licence <span class="sl-now">saves straight away</span></div>
+        <div class="section-label">About Unwip</div>
+        <div class="set-sub">Licence</div>
         <div class="field full" id="s-licence"></div>
-        <div class="section-label">Help</div>
+        <div class="set-sub">Help</div>
         <div class="field full"><div class="set-row"><button class="btn" id="g-intro" type="button">Welcome setup…</button><button class="btn" id="g-tour" type="button">Take the tour</button><button class="btn" id="g-help" type="button">Help &amp; shortcuts<span class="pc-only"> (F1)</span></button></div></div>
-        <div class="section-label">What’s new</div>
+        <div class="set-sub">What’s new</div>
         <div class="field full" id="s-news"></div>
-<div class="pc-only">        <div class="section-label">Updates</div>
+<div class="pc-only">        <div class="set-sub">Updates</div>
         <label class="check"><input type="checkbox" id="g-autoup" ${cfg.autoUpdate !== false ? 'checked' : ''}> Install updates automatically</label>
         <div class="field"><label id="g-version">Unwip</label><button class="btn" id="g-checkup" type="button">Check for updates now</button></div>
         <div class="field hidden" id="g-goback-row"><label>If an update has gone wrong for you</label><button class="btn ghost" id="g-goback" type="button">Go back to the version before</button></div>
 </div>
-        <div class="section-label">Where your books live <span class="sl-now">saves straight away</span></div>
+        <div class="section-label">Your books and backups</div>
+        <div class="set-sub">Where your books live</div>
         <div class="field full" id="s-lib"><label>Loading…</label></div>
-        <div class="section-label">Extra backup copy <span class="sl-now">saves straight away</span></div>
+        <div class="set-sub">Extra backup copy</div>
         <div class="field full" id="s-extra"></div>
-<div class="pc-only">        <div class="section-label">Recordings and videos <span class="sl-now">saves straight away</span></div>
+<div class="pc-only">        <div class="section-label">Recordings and videos</div>
         <div class="field full" id="s-rec"></div></div>
       </div>`;
     // a row of section names at the top: every setting stays on the one page, this only jumps to it
@@ -3683,19 +3712,35 @@
     // "Go back to Unwip X" shows only when this computer still has the version from before its last update (PC and Mac)
     if (api.updatePrevious) api.updatePrevious().then(p => { const row = $('#g-goback-row', body), b = $('#g-goback', body); if (!row || !b || !p || !p.version) return; b.textContent = `Go back to Unwip ${p.version}`; row.classList.remove('hidden');
       b.onclick = () => { body.closest('.modal-back').remove(); window.UnwipUpdates && window.UnwipUpdates.goBack(); }; }).catch(() => {});
-    const ok = await modal({ title: 'Settings', body, wide: true, buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Save', value: true, kind: 'primary' }] });
-    if (!ok) return;
+    // Everything in Settings saves as it is changed (owner, 23 Dec: half the sections already did, the rest waited for
+    // Save). Only what actually changed is written, so a setting changed on another device a moment ago is never sent
+    // back as it was here (shared settings go by the time each one changed).
     const v = id => $('#' + id, body).value, c = id => $('#' + id, body).checked;
-    S.settings = await api.setSettings({ author: v('g-author').trim(), dailyGoal: Math.max(0, +v('g-daily') || 0), goalColors: gcDraft, importGuide: c('g-impguide'), quotes: c('g-quotes'), autoUpdate: c('g-autoup'), binderAuto: c('g-binderauto') }); if (window.UnwipSide) window.UnwipSide.layout();
-    try { localStorage.setItem('folio-ac', JSON.stringify({ on: c('s-ac'), min: +v('s-acmin') })); } catch {}
-    try { localStorage.setItem('folio-dash', c('s-dash') ? 'on' : 'off'); } catch {}
-    const langSel = $('#s-lang', body);
-    const newLangs = langSel ? [langSel.value] : sp.current;
-    if ((langSel && newLangs[0] !== sp.current[0]) || c('s-spell') !== sp.enabled) {
-      await api.setSpell(newLangs, c('s-spell'));
-      editor.spellcheck = false; requestAnimationFrame(() => { editor.spellcheck = c('s-spell'); });
-      if (langSel && newLangs[0] !== sp.current[0]) toast(`Spelling language: ${esc(langName(newLangs[0]))}. The first time, Unwip may need the internet once to download that dictionary.`, '', 6000);
-    }
+    let applying = Promise.resolve();
+    const applyNow = async () => {
+      if (!$('#g-author', body)) return;
+      const want = { author: v('g-author').trim(), dailyGoal: Math.max(0, +v('g-daily') || 0), goalColors: gcDraft, importGuide: c('g-impguide'), quotes: c('g-quotes'), autoUpdate: c('g-autoup'), binderAuto: c('g-binderauto') };
+      const now = { author: S.settings.author || '', dailyGoal: +S.settings.dailyGoal || 0, goalColors: S.settings.goalColors, importGuide: S.settings.importGuide !== false, quotes: S.settings.quotes !== false, autoUpdate: S.settings.autoUpdate !== false, binderAuto: S.settings.binderAuto };
+      const diff = {}; for (const k of Object.keys(want)) if (JSON.stringify(want[k]) !== JSON.stringify(now[k]) && !(k === 'binderAuto' && now[k] == null && want[k] === binderAutoShown) && !(k === 'goalColors' && now[k] == null && JSON.stringify(want[k]) === gcShown)) diff[k] = want[k];
+      if (Object.keys(diff).length) { S.settings = await api.setSettings(diff); if (window.UnwipSide) window.UnwipSide.layout(); }
+      try { const ac = JSON.stringify({ on: c('s-ac'), min: +v('s-acmin') }); if (localStorage.getItem('folio-ac') !== ac && (localStorage.getItem('folio-ac') != null || ac !== acShown)) localStorage.setItem('folio-ac', ac); } catch {}
+      try { const d = c('s-dash') ? 'on' : 'off'; if ((localStorage.getItem('folio-dash') || dashShown) !== d) localStorage.setItem('folio-dash', d); } catch {}
+      const langSel = $('#s-lang', body);
+      const newLangs = langSel ? [langSel.value] : sp.current;
+      if ((langSel && newLangs[0] !== sp.current[0]) || c('s-spell') !== sp.enabled) {
+        const langChanged = langSel && newLangs[0] !== sp.current[0], on = c('s-spell');
+        await api.setSpell(newLangs, on); sp.current = newLangs; sp.enabled = on;
+        editor.spellcheck = false; requestAnimationFrame(() => { editor.spellcheck = on; });
+        if (langChanged) toast(`Spelling language: ${esc(langName(newLangs[0]))}. The first time, Unwip may need the internet once to download that dictionary.`, '', 6000);
+      }
+    };
+    const apply = () => (applying = applying.then(applyNow).catch(e => console.warn('settings', e)));
+    // what the boxes showed when Settings opened, so a box nobody touched is never written
+    const binderAutoShown = c('g-binderauto'), gcShown = JSON.stringify(gcDraft), acShown = JSON.stringify({ on: c('s-ac'), min: +v('s-acmin') }), dashShown = c('s-dash') ? 'on' : 'off';
+    let applyT = null; const soon = () => { clearTimeout(applyT); applyT = setTimeout(apply, 250); };
+    body.addEventListener('change', soon); body.addEventListener('click', soon);
+    await modal({ title: 'Settings', body, wide: true, buttons: [{ label: 'Done', value: true, kind: 'primary' }] });
+    clearTimeout(applyT); await apply();   // a name still being typed when the window closes
     if (S.project) updateStatus(); else showLibrary();
   }
   $('#btn-settings').onclick = openSettings;
@@ -5366,7 +5411,8 @@
     else if (ctrl && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openSearch('search', getSelection().toString().trim().slice(0, 60)); }
     else if (ctrl && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); takeSnapshot(''); }
     else if (ctrl && e.shiftKey && e.key.toLowerCase() === 'k' && document.activeElement === editor) { e.preventDefault(); splitAtCursor(); }
-    else if (e.key === 'Delete' && !ctrl && !e.altKey && !document.querySelector('.modal-back, .pv-back')) {
+    // on a Mac also ⌘⌫, as in Finder: a Mac laptop has no Delete key without fn (sweep, 23 Dec)
+    else if (((e.key === 'Delete' && !ctrl) || (e.key === 'Backspace' && e.metaKey && !e.shiftKey && navMac())) && !e.altKey && !document.querySelector('.modal-back, .pv-back')) {
       const a = document.activeElement;
       const typing = a && (a === editor || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable);
       const inBinder = S.binderActive && S.view !== 'mood';

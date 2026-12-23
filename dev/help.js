@@ -143,7 +143,11 @@ window.UnwipHelp = (function () {
   // On a Mac the same keys are held with Command and Option, and the F keys need fn unless the keyboard is set to use
   // them as standard function keys (shortcut check, 19 Dec: Help said Ctrl on a Mac)
   const MAC = /Mac|iPhone|iPad/.test(navigator.platform || '') || (window.folio && window.folio.platform === 'darwin');
-  const keyName = k => !MAC ? k : k.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧').replace(/^Delete$/, '⌫ Delete');
+  // on a Mac: the same order as the buttons' tips and the Mac's own menus (⌥⇧⌘), ⌘[ ] for Back, and ⌘⌫ in the binder,
+  // since a Mac laptop has no Delete key without fn (sweep, 23 Dec: Help said ⌘⌥M where the tip said ⌥⌘M)
+  const MACKEY = { 'Getting around|Alt+← / →': '⌘[ / ⌘]', 'Binder|Delete': '⌘⌫, or fn ⌫', 'Maps|Delete': '⌫' };
+  const keyName = (k, g) => !MAC ? k : MACKEY[g + '|' + k] || (window.UnwipMacWords ? window.UnwipMacWords.fix(k) : k.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧'));
+  const keyText = (t, g, k) => MAC && g === 'Getting around' && k === 'Alt+← / →' ? 'Back to the page you came from, and forward again, on the page' : window.folio && window.folio.web && k === 'Ctrl+N' ? t + ' (in a browser, use + New)' : t;
   function open(query = '') {
     document.querySelectorAll('.help-back').forEach(x => x.remove());
     const back = document.createElement('div'); back.className = 'help-back';
@@ -166,7 +170,7 @@ window.UnwipHelp = (function () {
         h += `<section data-c="${esc(c)}"><h3>${esc(c)}</h3>${ts.map(t => `<div class="help-item"><b>${esc(t[1])}</b><p>${esc(t[2])}</p>${t[3] ? `<span class="help-where">${esc(t[3])}</span>` : ''}</div>`).join('')}</section>`;
       }
       const keyRows = KEYS.map(([g, rows]) => [g, rows.filter(r => !term || (r[0] + ' ' + r[1]).toLowerCase().includes(term))]).filter(([, r]) => r.length);
-      if (keyRows.length) h += `<section data-c="__keys"><h3>Keyboard shortcuts</h3>${MAC ? '<p class="help-keynote">On a Mac, F1 to F12 may need the fn key held (or turn on “Use F1, F2, etc. keys as standard function keys” in System Settings › Keyboard). A Mac keeps F11 for itself unless you change that in System Settings › Keyboard › Keyboard Shortcuts › Mission Control; Writer mode is also in ⌘K.</p>' : ''}<div class="help-keys">${keyRows.map(([g, rows]) => `<div class="hk-group"><h4>${esc(g)}</h4>${rows.map(([k, d]) => `<div class="hk"><span>${keyName(k).split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' / ')}</span><span>${esc(d)}</span></div>`).join('')}</div>`).join('')}</div></section>`;
+      if (keyRows.length) h += `<section data-c="__keys"><h3>Keyboard shortcuts</h3>${MAC ? '<p class="help-keynote">On a Mac, F1 to F12 may need the fn key held (or turn on “Use F1, F2, etc. keys as standard function keys” in System Settings › Keyboard). A Mac keeps F11 for itself unless you change that in System Settings › Keyboard › Keyboard Shortcuts › Mission Control; Writer mode is also in ⌘K.</p>' : ''}<div class="help-keys">${keyRows.map(([g, rows]) => `<div class="hk-group"><h4>${esc(g)}</h4>${rows.map(([k, d]) => `<div class="hk"><span>${keyName(k, g).split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' / ')}</span><span>${esc(keyText(d, g, k))}</span></div>`).join('')}</div>`).join('')}</div></section>`;
       main.innerHTML = h || `<p class="help-none">Nothing matches “${esc(q.value)}”. Try a shorter word.</p>`;
     }
     render();

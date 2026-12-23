@@ -257,7 +257,7 @@ window.UnwipNames = (function () {
         <div class="ng-cols n${2 + (st.middle ? 1 : 0) + (st.handle ? 1 : 0)}">${col('first', 'First')}${st.middle ? col('middle', 'Middle') : ''}${col('last', 'Last')}${st.handle ? col('handle', 'Handle') : ''}</div>
         <div class="ng-preview"><div><span class="ng-full">${esc(full() || '…')}</span>${st.handle && pick.handle ? `<span class="ng-h">“${esc(pick.handle)}”</span>` : ''}</div>
           <div class="ng-acts"><button type="button" class="btn small ghost" id="ng-all">↻ New ideas for all</button><button type="button" class="btn small" id="ng-copy">Copy</button></div></div>
-        <p class="hint">Click a name to use it; ↻ above a column gives new ideas for just that part.${opts.onUse ? ' “Use … only” under a column changes that part and keeps the rest of the name.' : ''} Names come from real naming traditions and sound patterns, picked at random on this device (no AI).</p>`;
+        <p class="hint">Click a name to use it; ↻ above a column gives new ideas for just that part.${opts.onUse ? ' “Use … only” under a column changes that part and keeps the rest of the name.' : ''}</p>`;
       } else {
         const K = TABS[st.tab].kinds, kd = kindOf();
         body.innerHTML = `${tabsRow()}

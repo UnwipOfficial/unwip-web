@@ -26,7 +26,7 @@ window.UnwipIntro = (function () {
     word: {
       name: 'Microsoft Word', icon: '📝', blurb: 'A .docx file on your computer',
       layout: 'page', structure: 'chapters', font: 'Calibri', para: 'blocks',
-      map: [['Navigation pane', 'The Binder'], ['Comments & footnotes', 'Comments and footnotes, kept in Word exports'], ['Styles', 'Text style (Aa) for the whole book'],
+      map: [['Navigation pane', 'The Binder'], ['Comments & footnotes', 'Comments and footnotes, kept in Word exports'], ['Styles', 'Manuscript style for the whole book'],
         ['Save As…', 'Saves itself every few seconds'], ['Export to PDF', 'Export › PDF, Word or e-book']],
       tip: 'Bring a Word document in and Unwip splits it into chapters at the headings.'
     },
@@ -389,15 +389,15 @@ Next: the captain’s log of the Demeter, found on board and read at the inquest
       'In the example, every diary entry and letter in Dracula is its own scene.'],
     ['#editor', 'The page', 'Just write. Unwip saves every few seconds, keeps backups, and cleans up anything you paste in.',
       { docs: 'Pasting from Google Docs keeps italics and bold but drops the clutter.', word: 'Pasting from Word keeps italics and bold but drops the clutter.', obsidian: 'No Markdown symbols here: Ctrl+I and Ctrl+B (or the buttons above) give italics and bold you can see, and they export cleanly.' }],
-    ['#mode-switch', 'Focus, Detail or Lore', 'Focus is a clean page. Detail adds the corkboard, outline, status labels, moodboard, timeline and Build. Lore adds Character sheets and Open World under the views on the left.',
+    ['#mode-switch', 'Focus, Detail or Lore', 'Focus is a clean page. Detail adds planning and Build. Lore adds Character sheets and Open World.',
       { scrivener: 'Detail is where the Corkboard, Outliner and labels live.' },
       'Try the Timeline in Detail: each of Dracula’s dated entries sits on its day.'],
     ['#btn-writer', 'Writer mode', 'Full screen, nothing but the page. Typewriter scrolling keeps your line in the middle.',
-      { hemingway: 'This is the distraction-free mode. Settings › Typewriter adds focus dimming and sounds.', scrivener: 'Like Composition mode.' }],
+      { hemingway: 'This is the distraction-free mode. Settings › Typewriter & animations adds focus dimming and sounds.', scrivener: 'Like Composition mode.' }],
     ['#btn-binder', 'Left panel', 'Hides the chapter list for more room, and brings it back (Ctrl+Shift+[). Settings › Appearance can have it tuck away while Revise is open.'],
-    ['#btn-panel', 'Side panel', 'Insights, Comments, Changes, Snapshots and Style share one panel on the right, with a tab for each. Revise has its own button. Start a comment with a # word, e.g. #fix, to tag it and see one tag at a time.'],
+    ['#btn-panel', 'Side panel', 'Insights, Comments, Changes, Snapshots and Style share one panel on the right, with a tab for each. Revise has its own button.'],
     ['#btn-new', 'New', 'Add a scene, chapter, folder or map, or a template section like Factions, Magic or Monsters where every entry starts from the same sheet.'],
-    ['#btn-cmdk', 'Go to or do', 'Press Ctrl+K (or this button) and type what you want: “snapshot”, “epub”, “timeline”, a chapter or a character. Every feature is in there, at every level. To find words in your book, use the magnifying glass at the bottom left.'],
+    ['#btn-cmdk|#tb-more', 'Go to or do', 'Press Ctrl+K (or this button) and type what you want: “snapshot”, “epub”, “timeline”, a chapter or a character. Every feature is in there, at every level. To find words in your book, use the magnifying glass at the bottom left.'],
     ['#btn-stuck', 'Spark and Sprints', 'Spark has six small tools for a blank page or a slow day. Sprint, next to it, is a timed burst of writing with a word target, and can count down a few minutes before it starts.'],
     ['#btn-build-book', 'Build', 'Maps, magic systems, rune alphabets, sigils, coats of arms, insignia and LitRPG stat systems, open beside your chapter. Anything you make can go straight into the book.',
       null, 'Try a map: paint the land yourself, or roll a random world, town or dungeon floor to start from.'],
@@ -406,14 +406,14 @@ Next: the captain’s log of the Demeter, found on board and read at the inquest
     ['#btn-listen', 'Read aloud', 'Hear the chapter read out from where your cursor is. Clunky sentences are easier to hear than to see. F8 starts and stops it.'],
     ['#btn-snap', 'Snapshots', 'Save a copy of a chapter before a big rewrite, and compare or go back later.',
       { scrivener: 'Same as Scrivener’s Snapshots.', docs: 'Like Version history, but you choose the moments.' }],
-    ['#btn-export-more', 'Export', 'Every way to get your book out: Copy for Docs (Ctrl+Shift+C) and Copy for Royal Road, page previews, a print-ready PDF, an e-book, Word, a file per chapter, and No hard feelings for moving to another app.'],
+    ['#btn-export-more', 'Export', 'Every way to get your book out.'],
     ['#st-proof', 'Record', 'Proof of writing. Turn on Replay and Unwip notes how the words went in, so you can play your writing back or share a report showing it’s your own work. It stays on your device.'],
     ['#btn-help', 'Help', 'What every button does, and all the keyboard shortcuts. Press F1 any time.'],
-    ['#btn-settings', 'Settings', 'Themes (from plain paper to Witch, Infernal and game-system looks), fonts, typing sounds, LitRPG tools, syncing, backups and updates. Help in here runs this tour again.'],
+    ['#btn-settings', 'Settings', 'Help in here runs this tour again.'],
     ['#btn-library', 'All your books', 'Back to the main screen. That’s where the tour goes next.'],
     // on the main screen (the tour takes you there, and back again if you go Back)
     ['#lib-tabs [data-tab="write"]|#project-grid', 'Your books', 'Every book, today’s words and your goal. Import… brings in a Scrivener project, a Word file or a folder of chapters.', null, null, { lib: 'write' }],
-    ['#lib-mode', 'Levels', 'Focus is just your books. Detail unlocks Play and Build here, and planning tools inside a book. Lore adds character sheets and the Open World tab. Switching never changes your books.', null, null, { lib: 'write' }],
+    ['#lib-mode', 'Levels', 'Focus is a clean page. Detail adds planning and Build. Lore adds Character sheets and Open World.', null, null, { lib: 'write' }],
     ['#lib-tabs [data-tab="play"]', 'Play', 'Warm-ups, story dice, a style mimic, and exercises with rules Unwip checks as you write (no adverbs, only dialogue…). Nothing here touches your books.', null, null, { lib: 'play' }],
     ['#lib-tabs [data-tab="build"]', 'Build', 'Everything you build lives here, for all your books: maps, coats of arms and stat systems. Link any of them into any book.', null, null, { lib: 'build' }],
     ['#lib-tabs [data-tab="world"]', 'Open World', 'The deep end, at the Lore level: the Story Bible for each series or book (everyone and everything in it, where they turn up, facts, threads and a glossary), and magic systems, rune alphabets, sigils and insignia.', null, null, { lib: 'world' }],
@@ -491,6 +491,11 @@ Next: the captain’s log of the Demeter, found on board and read at the inquest
   }
   let tourWatch = null, writerAfterTour = false, tourSlug = null, bookShown = [], moving = false;
   const isLib = st => !!(st && st[5] && st[5].lib);
+  // Will a main-screen step be shown? Asked from inside the book, where the whole main screen is hidden, so it looks at
+  // the button and what it sits in, up to the main screen itself (sweep, 23 Dec: Play, Build and Open World were counted
+  // at levels that don't show them, so the tour went "18 of 22" and then "22 of 22")
+  const libShows = sel => sel.split('|').some(q => { let el = document.querySelector(q); if (!el) return false;
+    for (; el && el.id !== 'library'; el = el.parentElement) if (getComputedStyle(el).display === 'none') return false; return true; });
   // between the book and the main screen: go there, or back to the book the tour started in
   async function moveTo(lib) {
     if (lib) { await U.leaveProject(); await U.showLibrary(); }
@@ -531,14 +536,20 @@ Next: the captain’s log of the Demeter, found on board and read at the inquest
       // the import tour points at binder rows that can be scrolled out of sight: bring them into view first
       if (TOUR === IMPORT_TOUR) { const q = st[0].split('|').map(x => document.querySelector(x)).find(Boolean); if (q) { q.scrollIntoView({ block: 'nearest' }); await new Promise(r => setTimeout(r, 150)); } }
       if (isLib(st)) { if (window.UnwipPlay) window.UnwipPlay.setTab(st[5].lib); await new Promise(r => setTimeout(r, 120)); }
+      if (!tEls) return;   // the tour was ended while this step was getting ready (stress test, 23 Dec: an error then, on a phone)
       if (target(st[0])) break;
       i += dir || 1;
     }
     curIdx = i;
-    const [sel, title, text, alt, inExample] = TOUR[i];
+    let [sel, title, text, alt, inExample] = TOUR[i];
+    // in a narrower window the Go to or do button is tucked into the toolbar's ⋯ menu, and the step was skipped without
+    // a word (sweep, 23 Dec): it now points at ⋯ and says so
+    // a phone has no Lore level (it needs the room), so the two steps about levels don't promise it there
+    { const lore = $('#mode-switch button[data-m="lore"]'); if (lore && getComputedStyle(lore).display === 'none' && /Lore/.test(title + text)) { title = title.replace('Focus, Detail or Lore', 'Focus or Detail'); text = text.replace(/ Lore adds [^.]*\./, ''); } }
+    if (sel.startsWith('#btn-cmdk') && !visible($('#btn-cmdk'))) text = 'Press Ctrl+K or manually in the ⋯ menu to search for anything.';
     const isEx = /\(example\)$/.test((S.project && S.project.title) || '') || (isLib(TOUR[i]) && tourSlug);
     const extra = (inExample && isEx) ? inExample : alt && alt[S.settings.from];
-    const shown = TOUR === IMPORT_TOUR ? bookShown : bookShown.concat(TOUR.filter(x => isLib(x) && x[0].split('|').some(q => document.querySelector(q))));   // a step can name several places to point at, split by |
+    const shown = TOUR === IMPORT_TOUR ? bookShown : bookShown.concat(TOUR.filter(x => isLib(x) && libShows(x[0])));   // a step can name several places to point at, split by |
     const n = Math.max(1, shown.indexOf(TOUR[i]) + 1);
     tEls.card.innerHTML = `<div class="tour-n">${n} of ${shown.length}</div><h3>${esc(title)}</h3><p>${esc(text)}</p>${extra ? `<p class="tour-alt">${esc(extra)}</p>` : ''}
       <div class="tour-foot"><button class="btn ghost small" data-t="end">End tour</button><span></span>${n > 1 ? '<button class="btn small" data-t="back">Back</button>' : ''}<button class="btn primary small" data-t="next">${n === shown.length ? 'Finish' : 'Next'}</button></div>`;
@@ -546,6 +557,7 @@ Next: the captain’s log of the Demeter, found on board and read at the inquest
     placeStep();
   }
   function placeStep() {
+    if (!tEls || curIdx < 0) return;
     if (!tEls || curIdx < 0) return;
     const el = target(TOUR[curIdx][0]); if (!el) return; const r = el.getBoundingClientRect();
     const pad = 6, W = innerWidth, H = innerHeight;

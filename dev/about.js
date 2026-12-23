@@ -203,9 +203,9 @@ window.UnwipAbout = (function () {
       items.push({ name, kind: 'Font · SIL Open Font License 1.1', copy, note, text: t });
     }
     if (window.UnwipSymbolData) items.push({ name: 'Symbols in Build (game-icons.net)', kind: 'Animals and objects · Creative Commons Attribution 3.0',
-      copy: 'By Lorc, Delapouite, Caro Asercion, Carl Olsen, Faithtoken, Skoll, Pepijn Poolman and Sbed, from game-icons.net.',
+      copy: 'By Lorc, Delapouite, Caro Asercion, Carl Olsen, Faithtoken, Skoll, Pepijn Poolman, Sbed and Lord Berandas, from game-icons.net.',
       note: 'The lions, crows, dragons and other animal and object symbols in coats of arms, sigils and insignia, drawn in the colours you pick. If you publish a picture that uses them, credit the artist, for example “Symbols by Lorc, game-icons.net, CC BY 3.0” (Build shows the exact line for each picture).',
-      text: 'Icons from https://game-icons.net by Lorc, Delapouite, Caro Asercion, Carl Olsen, Faithtoken, Skoll, Pepijn Poolman and Sbed,\nlicensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0):\nhttps://creativecommons.org/licenses/by/3.0/\n\nYou are free to share and adapt them for any purpose, even commercially,\nas long as you give appropriate credit, provide a link to the licence, and indicate if changes were made.' });
+      text: 'Icons from https://game-icons.net by Lorc, Delapouite, Caro Asercion, Carl Olsen, Faithtoken, Skoll, Pepijn Poolman, Sbed and Lord Berandas,\nlicensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0):\nhttps://creativecommons.org/licenses/by/3.0/\n\nYou are free to share and adapt them for any purpose, even commercially,\nas long as you give appropriate credit, provide a link to the licence, and indicate if changes were made.' });
     const wn = await readText('vendor/WORDNET-LICENSE.txt');
     if (wn) items.push({ name: 'WordNet 3.0', kind: 'Word games in Play · WordNet licence', copy: 'WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved.', note: 'The words, meanings and other words for each one in Play’s word games and thesaurus. Rude and offensive words, and names, were left out.', text: wn });
     const setup = await readText('vendor/SETUP-NOTICES.txt');

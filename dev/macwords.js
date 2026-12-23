@@ -10,10 +10,17 @@
   if (!macApp && !appleWeb) return;
   const MOD = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧' };
   const ORDER = ['⌥', '⇧', '⌘'];           // the order Mac menus show them in
-  const keys = s => s.replace(/\b((?:(?:Ctrl|Alt|Shift)\+)+)/g, (_m, mods) => {
+  const keys = s => s.replace(/\bCtrl\+Y\b/g, 'Ctrl+Shift+Z').replace(/\b((?:(?:Ctrl|Alt|Shift)\+)+)/g, (_m, mods) => {
     const sym = mods.split('+').filter(Boolean).map(m => MOD[m]);
     return ORDER.filter(x => sym.includes(x)).join('');
   });
+  // The Control key is the Mac's own (sweep, 23 Dec): Ctrl+A / E go to the start and end of a line, Ctrl+N the next line,
+  // Ctrl+D deletes forward, Ctrl+K cuts to the end of the line, and Control+Command+F is full screen. Unwip's shortcuts
+  // are Command only here, as Help shows: Ctrl+N while typing made a new document, and Control+Command+F opened Find.
+  // The key still does what the Mac does with it; Unwip's own handlers just never hear it.
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey && !['Control', 'Shift', 'Alt', 'Meta'].includes(e.key) && !(e.getModifierState && e.getModifierState('AltGraph'))) e.stopImmediatePropagation();
+  }, true);
   const WORDS = [
     [/\bThis PC\b/g, 'This Mac'], [/\bthis PC\b/g, 'this Mac'], [/\byour other PCs\b/g, 'your other Macs'], [/\bother PCs\b/g, 'other computers'],
     [/\bShow in folder\b/g, 'Show in Finder'], [/\bthe Recycle Bin\b/g, 'the Bin'], [/\bWindows language settings\b/g, 'Mac’s language settings']

@@ -67,7 +67,12 @@ window.UnwipTimeline = (function () {
   }
 
   const THREAD_COLOURS = ['#34528a', '#a8362a', '#3f6b35', '#b07a14', '#6d4a9c', '#1f7a82', '#b0527a', '#5d5850'];
-  let tlGrow = 0;
+  // Months added by scrolling to the end, for this book and this session only. Kept as "no day yet" until then (sweep,
+  // 23 Dec: it started as day 0, which on a dated timeline is 1 January 1970, so any book set before 1970 (the Dracula
+  // example is 1893) got a timeline running on to January 1970: 28,000 days wide, slow everywhere and stuck for 20
+  // seconds at a time in Safari). It also belonged to no book, so one book's extra months stretched the next one's,
+  // and story days added while scrolling stretched the same book's dated timeline.
+  let tlGrow = null, tlGrowFor = null;
   // the last day of the month a day falls in: the world's calendar on story days, the real one for dates
   function monthEnd(d, T) {
     const C = T.mode === 'days' && window.UnwipCalendar && window.UnwipCalendar.on ? window.UnwipCalendar : null;
@@ -95,7 +100,9 @@ window.UnwipTimeline = (function () {
     max = Math.max(max + 7, min + 12, min + Math.ceil(((tv && tv.clientWidth) || 1200) / px));
     // ...and to the end of that month (owner, 21 Dec: scrolled to the end of January it stopped at the 18th), plus any
     // months added by scrolling to the end (`tlGrow`, this session only)
-    max = monthEnd(Math.max(max, tlGrow), T);
+    if (tlGrowFor !== S.slug + '|' + T.mode) { tlGrow = null; tlGrowFor = S.slug + '|' + T.mode; }   // story days and dates count differently
+    // (never more than two years past the last event, however long the end is scrolled against)
+    max = monthEnd(tlGrow == null ? max : Math.min(Math.max(max, tlGrow), max + 730), T);
     const width = (max - min + 1) * px;
     // lanes
     let lanes;
@@ -212,7 +219,7 @@ window.UnwipTimeline = (function () {
     const sc = $('#tl-scroll', tv);
     if (sc) sc.addEventListener('scroll', () => {
       if (sc.dataset.growing || sc.scrollLeft + sc.clientWidth < sc.scrollWidth - px * 2) return;
-      sc.dataset.growing = '1'; tlGrow = max + 1; const x = sc.scrollLeft, y = sc.scrollTop;
+      sc.dataset.growing = '1'; tlGrow = max + 1; tlGrowFor = S.slug + '|' + T.mode; const x = sc.scrollLeft, y = sc.scrollTop;
       requestAnimationFrame(() => { renderTimeline(); const n = $('#tl-scroll'); if (n) { n.scrollLeft = x; n.scrollTop = y; } });
     }, { passive: true });
     $('#tl-add', tv).onclick = () => editEvent(null);

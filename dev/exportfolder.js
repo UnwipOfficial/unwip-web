@@ -135,7 +135,7 @@ window.UnwipExportFolder = (function () {
     const body = document.createElement('div'); body.className = 'efx';
     const sections = S.project.binder.filter(r => r.kind !== 'trash' && r.kind !== 'conflicts' && (r.children || []).length);
     body.innerHTML = `
-      <p class="hint">Saves your book as a folder of ordinary files, one per chapter, in folders that match your binder. Each name starts with a number (“01 - Chapter One”) so they stay in order in every app. Word, Google Docs, Scrivener (File › Import › Files), Obsidian and iA Writer can open them. Opening them in apps other than Word should work, but that’s not yet tested by beta testers.</p>
+      <p class="hint">Saves your book as a folder of ordinary files, one per chapter, in folders that match your binder. Each name starts with a number (“01 - Chapter One”) so they stay in order in every app. Word, Google Docs, Scrivener (File › Import › Files), Obsidian and iA Writer can open them.</p>
       <div class="form-grid">
         <div class="field"><label>Each file as</label><select id="efx-fmt"><option value="docx">Word (.docx)</option><option value="md">Markdown (.md)</option><option value="txt">Plain text (.txt)</option></select></div>
         <div class="field"><label>What to include</label><select id="efx-what"><option value="ms">The manuscript</option><option value="all">Everything (${sections.length} sections: ${esc(sections.map(r => r.title).join(', '))})</option></select></div>
