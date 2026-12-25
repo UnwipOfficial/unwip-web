@@ -31,7 +31,7 @@ window.UnwipAutocorrect = (function () {
   }
   // a word is real if the list has it as typed, in lower case (Then at the start of a sentence) or with a capital (names
   // and places in the list, like Paris); the one-slip fix only ever suggests words the list has in lower case
-  const known = w => { if (!dict) return false; w = w.replace(/’/g, "'"); const lw = w.toLowerCase(); return dict.has(w) || dict.has(lw) || dict.has(lw[0].toUpperCase() + lw.slice(1)); };
+  const known = w => { if (!dict) return false; w = w.replace(/’/g, "'"); const lw = w.toLowerCase(); return dict.has(w) || dict.has(lw) || dict.has(lw[0].toUpperCase() + lw.slice(1)) || !!(window.UnwipGenreWords && window.UnwipGenreWords.has(lw)); };
   const ABC = 'abcdefghijklmnopqrstuvwxyz';
   // every word one slip away that's in the dictionary
   function oneSlip(w) {
@@ -238,5 +238,5 @@ window.UnwipAutocorrect = (function () {
   if (U.api.onAutocorrectAdd) U.api.onAutocorrectAdd(o => { if (o && o.from && o.to) addPair(o.from, o.to); });
   U.on('project', () => { loadOwn(); if (cfg().smart) loadDict(); });
   setTimeout(() => { loadOwn(); if (cfg().smart) loadDict(); }, 3000);
-  return { fixFor, addPair, always, manage, settingsHTML, wireSettings, loadDict, suggest, get dict() { return dict; } };
+  return { fixFor, addPair, always, manage, settingsHTML, wireSettings, loadDict, suggest, oneSlip: w => dict ? oneSlip(w) : [], get dict() { return dict; } };
 })();

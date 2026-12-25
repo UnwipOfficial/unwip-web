@@ -3114,12 +3114,12 @@
     PV.format = saved.format;
   }
 
-  async function openPreview(format) {
+  async function openPreview(format, how = {}) {
     await flushSave();
     if (format === 'paperback' || format === 'ebook' || format === 'docs') { PV.format = format; if (format !== 'docs') PV.smf = false; }
     const hasDoc = !!S.docId && rootOf(S.docId).kind === 'manuscript';
     try { await Fonts.loadInstalled(); } catch {}
-    PV.scope = 'ms'; PV.page = 0; PV.book = null;
+    PV.scope = how.scope === 'doc' && hasDoc ? 'doc' : 'ms'; PV.page = 0; PV.book = null;
     if (TS) PV.trim = bookDesign().trim;
     if (!PV.docPageSet) { const lang = ((await api.spellSettings().catch(() => ({ current: [] }))).current[0]) || ''; PV.docPage = /en-US|en-CA/.test(lang) ? 'Letter' : 'A4'; PV.docPageSet = true; }
     const back = document.createElement('div');
@@ -3158,6 +3158,7 @@
             </div>
             <div class="pv-counts" id="pv-counts"></div>
             <div id="pv-opts"></div>
+            <div class="pv-left" id="pv-left"></div>
             <div class="pv-actions" id="pv-actions"></div>
             <p class="pv-note" id="pv-note"></p>
           </aside>
@@ -3308,6 +3309,7 @@
       PV.format = f; PV.page = 0;
       $$('.pv-tabs button', back).forEach(b => b.classList.toggle('on', b.dataset.f === f));
       renderOptions(); relayout(false);
+      if (left) left.start();
     }
     $$('.pv-tabs button', back).forEach(b => b.onclick = () => setFormat(b.dataset.f));
     function relayout(recount) {
@@ -3333,6 +3335,12 @@
       if (PV.format === 'paperback') { relayout(false); renderOptions(); }
       renderCounts(); renderStandards();
     }
+    // the leftovers check (leftovers.js): a line above the Export button. It only reads, and never holds up an export
+    const left = window.UnwipLeftovers && window.UnwipLeftovers.mount($('#pv-left', back), {
+      open: how.leftovers, opts: () => ({ scope: PV.scope, format: PV.format }), close,
+      matter: async () => { const ok = await editBookMatter(); if (ok) rebuildBook(); return ok; },
+      again: () => openPreview(PV.format, { leftovers: true, scope: PV.scope })
+    });
     async function loadScope() {
       PV.blocks = PV.scope === 'doc' ? await docBlocks(S.docId, titleMode()) : await compileManuscript();
       PV.counts = {};
@@ -3343,6 +3351,7 @@
       await measureAll();
       PV.counts[PV.format] = PV.pages;
       renderCounts();
+      if (left && back.isConnected) left.start();
     }
     $('#pv-scope', back).onchange = e => { PV.scope = e.target.value; PV.page = 0; loadScope(); };
     const titleLook = change => { Object.assign(S.project.style.headings.h1, change); applyStyle(); scheduleMeta(); refreshToolbar(); relayout(false); measureAll().then(() => { PV.counts[PV.format] = PV.pages; renderCounts(); }); };
@@ -3541,7 +3550,8 @@
     return list.map(c => `<option value="${esc(c)}" ${c === cur ? 'selected' : ''}>${esc(langName(c))}</option>`).join('');
   }
   async function dictionaryDialog() {
-    const words = (await api.spellWords()).sort((a, b) => a.localeCompare(b));
+    // (the genre words Unwip added itself aren't yours to tidy, so they aren't listed)
+    const words = (await api.spellWords()).filter(w => !(window.UnwipGenreWords && window.UnwipGenreWords.has(w))).sort((a, b) => a.localeCompare(b));
     const body = document.createElement('div');
     const render = () => {
       body.innerHTML = words.length
@@ -4163,6 +4173,13 @@
     let p = {}; try { p = JSON.parse(localStorage.getItem('folio-ac') || '{}'); } catch {}
     return { on: p.on !== false, min: p.min || 3 };
   }
+  // common fantasy and LitRPG words (mana, qi, grimoire…) for the PC and Mac spellchecker, once per computer and list
+  // (genre-words.js). A phone's or browser's own red lines can't be taught.
+  function teachGenre() {
+    const g = window.UnwipGenreWords; if (!g || api.web || !((S.settings || {}).spellcheck !== false)) return;
+    const v = 'v1-' + g.size; try { if (localStorage.getItem('unwip-genre-spell') === v) return; localStorage.setItem('unwip-genre-spell', v); } catch { return; }
+    api.addSpellWords([...g]).catch(() => {});
+  }
   function scheduleNames(delay = 800) {
     clearTimeout(namesTimer);
     namesTimer = setTimeout(async () => {
@@ -4170,6 +4187,7 @@
       const slug = S.slug;
       await Names.rebuild(S.project, id => id === S.docId && !S.docLoading ? Promise.resolve(editor.innerHTML) : api.loadDoc(slug, id));
       api.addSpellWords(Names.allWords()).catch(() => {});
+      teachGenre();
       if (S.revise) scheduleRevise();
     }, delay);
   }
@@ -5468,7 +5486,7 @@
     get saveFailing() { return !!troubleRetry; }, pasteContent,
     S, api, I, $, $$, esc, fmt, makeRoom, countWords, today, editor, editorWrap, on, emit,
     modal, copyText, toast, toastAction, confirmBox, promptText, showMenu, quoteToast, placeField, pickIcon,
-    findNode, walkTree, rootOf, isInside, currentBlock, scheduleSave, scheduleMeta, saveMetaNow, flushSave,
+    goToMatch, searchRegex, findNode, walkTree, rootOf, isInside, currentBlock, scheduleSave, scheduleMeta, saveMetaNow, flushSave,
     renderBinder, refreshPlanView, updateStatus, updateCountsSoon, openDoc, addNode, setWriter, setRevise,
     beginSprint, typewriterScroll, applyTheme, insertCleanHTML, resyncWords, openSplit, takeSnapshot, uid,
     reloadProjectMeta, showLibrary, openProject, leaveProject: () => leaveProject(), importScrivener: () => importScrivener(), DEFAULT_STYLE, setView: v => setView(v), importWordProject: () => importWordProject(), newProjectTemplate: () => newProjectTemplate(), ROOTS,
