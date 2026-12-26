@@ -13,6 +13,9 @@
   const C = window.Capacitor;
   if (!C || typeof C.isNativePlatform !== 'function' || !C.isNativePlatform()) return;
   const P = C.Plugins || {};
+  // Dropbox's reminder that Safari clears websites' data (and to use the Home Screen) isn't about this app, which keeps
+  // its own data. Counted as just shown at every start, the way serversync.js does it, so dropbox.js stays locked.
+  try { localStorage.setItem('unwip-safari-warned', String(Date.now())); } catch {}
   const b64 = bytes => { let s = ''; const u = new Uint8Array(bytes); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s || ''), c => c.charCodeAt(0));
 
@@ -23,7 +26,9 @@
       try {
         hs.push(await P.App.addListener('appUrlOpen', e => { if (String(e && e.url || '').startsWith(scheme + ':')) { P.Browser.close().catch(() => {}); finish(e.url); } }));
         hs.push(await P.Browser.addListener('browserFinished', () => setTimeout(() => finish(null), 600)));   // closed by the person
-        await P.Browser.open({ url, presentationStyle: 'popover' });
+        // an iPad shows the "popover" kind as a tiny window (owner's iPad, 26 Dec); there it fills the screen
+        const big = Math.min(screen.width, screen.height) >= 600;
+        await P.Browser.open({ url, presentationStyle: big ? 'fullscreen' : 'popover' });
       } catch { finish(null); }
     });
   }

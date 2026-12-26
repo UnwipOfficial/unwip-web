@@ -962,8 +962,8 @@ body.page-flat .page { box-shadow: none; background: transparent; }
 ::highlight(unwip-typed) { color: transparent; }
 ::highlight(unwip-dim) { color: var(--faint); }
 .editor { transition: color .2s; }
-.tw-layer { position: fixed; inset: 0; pointer-events: none; z-index: 54; }
-.tw-ghost { position: fixed; white-space: pre; pointer-events: none; transform-origin: 50% 70%; }
+.tw-layer { position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; z-index: 54; }
+.tw-ghost { position: absolute; white-space: pre; pointer-events: none; transform-origin: 50% 70%; }
 
 /* comments & footnotes */
 .editor span.cmt { background: rgba(245, 196, 66, .26); border-bottom: 2px solid rgba(214, 160, 30, .75); cursor: pointer; border-radius: 2px; }
@@ -2467,7 +2467,7 @@ body.book-font .doc-synopsis, body.book-font .ol-syn, body.book-font .ck-card, b
 
 /* saving failed (disk full, no permission): stays until it saves again */
 #save-trouble { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 9999; max-width: min(720px, calc(100vw - 32px)); background: #fff4e5; color: #6b3a00; border: 1px solid #e0a34a; border-radius: 10px; padding: 10px 14px; font: 14px/1.45 var(--ui); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
-#save-trouble .btn { margin-left: 8px; }
+#save-trouble .btn { margin-left: 8px; background: #fff; color: #6b3a00; border-color: #e0a34a; }   /* readable in the dark theme too */
 
 .import-report li.ir-warn { color: #8a4b00; }
 
@@ -2982,7 +2982,6 @@ body.writer .pf-remind { bottom: 18px; }
 #ar-size { width: 100%; }
 
 /* 0.44.12: letter effects that look clearly different from each other, and shown above dialogs (so the demo shows them) */
-.tw-layer { z-index: 990; }
 .tw-ghost.fade { animation: tw-fade .55s ease-in both; }
 .tw-ghost.rise { animation: tw-rise .42s cubic-bezier(.2,1.3,.4,1) both; }
 .tw-ghost.drop { animation: tw-drop .55s linear both; }
@@ -3264,7 +3263,7 @@ html.m-editing .m-phead, html.m-editing .m-fbar { translate: 0 var(--vv-top, 0px
 html.m-kb-open .modal-back { top: var(--vv-top, 0); bottom: auto; height: var(--vv-h, 100%); align-items: end; padding-bottom: 6px; }
 html.m-kb-open .modal { max-height: calc(var(--vv-h, 100vh) - 16px) !important; }
 @supports (height: 100dvh) {
-  .in-card, .bi-card { max-height: calc(100dvh - 48px); }
+  .in-card, .bi-card { max-height: calc(100dvh - 2 * max(24px, env(safe-area-inset-top) + 8px)); }   /* centred, so the same room top and bottom: clear of an iPhone's clock */
   .ctx-menu { max-height: calc(100dvh - 16px); }
   .ch-scroll { max-height: calc(100dvh - 230px); }
 }
@@ -4491,8 +4490,13 @@ html.pw-dragging, html.pw-dragging * { cursor: col-resize !important; user-selec
 .lib-head-right .lic-up { align-self: center; margin-right: 4px; }
 @media (max-width: 720px) {
   /* phone main screen: the tag alone (it opens the buy sheet too), so the logo and Dropbox keep their room */
-  .lib-head-right .lic-up { display: none; }
-  .lib-head-right .lic-trial { font-size: 11px; padding: 2px 8px; white-space: nowrap; }
+  .lib-head .lic-up { display: none; }
+  /* in a chapter: lined up with the page, and out of the way while you type */
+  .m-phead .lic-trial { margin: 0 0 7px 14px; }
+  html.m-editing .m-phead .lic-trial, html.m-editing .m-phead .lic-up { display: none; }
+  .lib-head .brand .lic-trial { grid-row: 2; grid-column: 1 / span 3; justify-self: start; margin: 0; font-size: 11px; padding: 2px 8px; white-space: nowrap; position: relative; }
+  .lib-head:has(.lic-trial) .dbx-pill { margin-right: 0; padding: 0 7px; gap: 5px; }
+  .lib-head .brand .lic-trial::after { content: ''; position: absolute; inset: -10px -14px; }
 }
 
 /* the web version's retirement (webretire.js) */

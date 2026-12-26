@@ -290,7 +290,20 @@ window.UnwipLook = (function () {
   function setMessyFade(on) { messyFade = on; updateFocus(); }
 
   // ---- letter animations: hide the real letter for a moment and float a copy into its place
-  const layer = document.createElement('div'); layer.className = 'tw-layer'; document.body.appendChild(layer);
+  // The copies live in the same scrolling box as the page, beside it and never inside the writing. Pinned to the screen
+  // they landed far above the line on an iPhone (owner, 26 Dec): with the keyboard up iOS slides the page, and what's
+  // pinned to the screen doesn't slide with it. The layer is only there while a letter is moving, and clips at the
+  // page's edges so a flying letter never adds a scrollbar.
+  function ghostLayer(scope) {
+    const host = scope.closest('.editor-wrap') || scope.parentElement;
+    let layer = [...host.children].find(c => c.classList.contains('tw-layer'));
+    if (!layer) {
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      layer = document.createElement('div'); layer.className = 'tw-layer'; layer.setAttribute('aria-hidden', 'true');
+      layer.style.width = host.clientWidth + 'px'; layer.style.height = host.scrollHeight + 'px'; host.appendChild(layer);
+    }
+    return layer;
+  }
   const hidden = hasHL ? new Highlight() : null; if (hidden) CSS.highlights.set('unwip-typed', hidden);
   function animateLetters(e, scope) {
     if (typing.anim === 'none' || !hidden || e.inputType !== 'insertText' || !e.data || e.data.length > 3 || /^\s+$/.test(e.data)) return;
@@ -311,10 +324,11 @@ window.UnwipLook = (function () {
       const iv = setInterval(() => { if (++k > 5 || !g.isConnected) { clearInterval(iv); g.textContent = real; return; } g.textContent = CH[Math.floor(Math.random() * CH.length)]; }, 38);
       g.textContent = CH[Math.floor(Math.random() * CH.length)];
     }
-    g.style.cssText = `left:${rc.left / z}px; top:${rc.top / z}px; height:${rc.height / z}px; line-height:${rc.height / z}px; font:${cs.fontStyle} ${cs.fontWeight} ${parseFloat(cs.fontSize) * (n.parentElement.closest('.page') ? Math.min(2, Math.max(0.8, (look.pageZoom || 100) / 100)) : 1)}px ${cs.fontFamily}; color:${cs.color}; letter-spacing:${cs.letterSpacing};`;
+    const layer = ghostLayer(scope), at = layer.getBoundingClientRect();
+    g.style.cssText = `left:${(rc.left - at.left) / z}px; top:${(rc.top - at.top) / z}px; height:${rc.height / z}px; line-height:${rc.height / z}px; font:${cs.fontStyle} ${cs.fontWeight} ${parseFloat(cs.fontSize) * (n.parentElement.closest('.page') ? Math.min(2, Math.max(0.8, (look.pageZoom || 100) / 100)) : 1)}px ${cs.fontFamily}; color:${cs.color}; letter-spacing:${cs.letterSpacing};`;
     layer.appendChild(g);
     hidden.add(r);
-    const done = () => { hidden.delete(r); g.remove(); };
+    const done = () => { hidden.delete(r); g.remove(); if (!layer.childElementCount) layer.remove(); };
     g.addEventListener('animationend', done); setTimeout(done, 900);
   }
 
@@ -323,6 +337,14 @@ window.UnwipLook = (function () {
   // clack, platen thud and escapement tick; a clicky switch's double click and plastic thock; a laptop's
   // muffled tap; graphite grain scratching across paper.
   let ac = null, master = null, lastSound = 0, white = null;
+  // An iPhone or iPad on silent keeps the little sounds quiet (key sounds, sprint and Play chimes): Safari lets a page
+  // say its sounds are background ones, which follow the silent switch and don't stop your music. While Read aloud or
+  // Dictate is on, it goes back to the usual kind: you asked to hear that, and the microphone needs it. Other browsers
+  // and the PC and Mac app don't have this, and nothing changes there.
+  const holds = new Set();
+  const session = t => { try { const a = navigator.audioSession; if (a && a.type !== t) a.type = t; } catch {} };
+  window.UnwipSound = { soft() { if (!holds.size) session('ambient'); }, hold(who, on) { if (on) { holds.add(who); session('auto'); } else holds.delete(who); } };
+  U.on('dictate', on => { if (!on) window.UnwipSound.hold('dictate', false); });
   function ctx() {
     if (!ac) {
       try { ac = new AudioContext(); } catch { return null; }
@@ -458,6 +480,7 @@ window.UnwipLook = (function () {
     const s = preview || typing.sound;
     if (s === 'off' || !SOUNDS[s]) return;
     const now = performance.now(); if (now - lastSound < 18) return; lastSound = now;
+    window.UnwipSound.soft();
     if (!ctx()) return;
     SOUNDS[s](kind, ac.currentTime + 0.003);
   }
@@ -632,7 +655,7 @@ window.UnwipLook = (function () {
     el.addEventListener('keydown', e => { const k = soundFor(e); if (k) playKey(k); });
     el.addEventListener('input', e => animateLetters(e, el));
   }
-  return { soundTrack, soundAlive, _stallSound() { stalled = true; return ac ? ac.suspend() : null; }, soundOn: () => typing.sound && typing.sound !== 'off',
+  return { _typing: setTyping, soundTrack, soundAlive, _stallSound() { stalled = true; return ac ? ac.suspend() : null; }, soundOn: () => typing.sound && typing.sound !== 'off',
     setTheme(id) { look = { ...look, theme: id }; save('unwip-look', look); applyLook(); }, THEMES,
     attach, openThemes, openTyping, applyLook, pageZoom, setMessyFade, updateFocus, playKey,
     typewriterActive, caretRect, typewriterPosition: () => typing.twPos || 0.45, smoothScroll: () => typing.twSmooth,

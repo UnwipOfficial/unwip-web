@@ -241,7 +241,9 @@ window.UnwipLicence = (function () {
     p.textContent = leftText(n);
     p.classList.toggle('soon', n <= TRIAL_SOON);
     // wherever is showing: the phone's page header, the phone's chapter-list header, or the status bar on a computer
-    const home = ['.m-phead', '.m-bhead', '#statusbar', '.lib-head-right'].map(s => document.querySelector(s)).find(el => el && el.offsetParent !== null) || document.body;
+    // (the phone's main screen: under the logo, so the Dropbox button beside it keeps its words)
+    const spots = ['.m-phead', '.m-bhead', '#statusbar', matchMedia('(max-width: 720px)').matches ? '.lib-head .brand' : '.lib-head-right'];
+    const home = spots.map(s => document.querySelector(s)).find(el => el && el.offsetParent !== null) || document.body;
     if (p.parentNode !== home) { if (home.classList.contains('lib-head-right')) home.prepend(p); else home.appendChild(p); }
     if (up.previousSibling !== p) p.after(up);
     // reminders only remind: once at 7 days left, once on the last day (canvas "First open and the free trial", 5)
@@ -312,6 +314,7 @@ window.UnwipLicence = (function () {
   // computers: still open past midnight counts the next day too
   if (USE_DAYS) { let day = localDay(); setInterval(() => { const d = localDay(); if (d !== day) { day = d; refresh(); } }, 60e3); }
   document.addEventListener('click', () => { if (document.getElementById('lic-trial')) setTimeout(trialPill, 50); });   // the phone's views swap headers
+  U.on('library', () => { if (document.getElementById('lic-trial')) setTimeout(trialPill, 0); });   // back on the main screen (saving the book first can take longer than the click above waits)
 
   // the browser's last day passing with the page still open, and the main screen coming back
   if (WEB_NEEDS_LICENCE && BROWSER) {

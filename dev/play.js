@@ -434,7 +434,7 @@ window.UnwipPlay = (function () {
   }
   let ac = null;
   function chime() {
-    try { ac = ac || new AudioContext(); const t = ac.currentTime;
+    try { if (window.UnwipSound) window.UnwipSound.soft(); ac = ac || new AudioContext(); const t = ac.currentTime;
       for (const [f, d] of [[880, 0], [1320, 0.12]]) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.15, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.7); o.connect(g); g.connect(ac.destination); o.start(t + d); o.stop(t + d + 0.75); }
     } catch {}
   }

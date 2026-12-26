@@ -43,7 +43,7 @@ window.UnwipAbout = (function () {
     const web = !!(api && api.web);
     const kind = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile|Macintosh.*Safari.*Version/.test(ua) && 'ontouchend' in document ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'Other';
     const os = (/OS (\d+[_\d]*)/.exec(ua) || /Windows NT ([\d.]+)/.exec(ua) || [])[1] || '';
-    return `${kind}${os ? ' ' + os.replace(/_/g, '.') : ''}, ${web ? (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'Home Screen app' : 'browser') : 'PC app'}, ${innerWidth}×${innerHeight}`;
+    return `${kind}${os ? ' ' + os.replace(/_/g, '.') : ''}, ${window.UnwipNative ? 'App Store app' : web ? (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'Home Screen app' : 'browser') : 'PC app'}, ${innerWidth}×${innerHeight}`;
   };
 
   // Anything that could say who you are or what you write is taken out before it's kept or sent: file paths (they

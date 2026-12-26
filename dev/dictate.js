@@ -120,7 +120,7 @@ window.UnwipDictate = (function () {
       const k = e && e.error;
       if (k === 'not-allowed' || k === 'service-not-allowed') {
         D.live = false; stop();
-        U.toast(ios ? 'Dictate needs the microphone. Allow it for this site in Settings › Apps › Safari › Microphone (or tap Allow when asked), then tap Dictate again.' : 'Dictate needs the microphone. Allow it for this site in the browser’s settings, then click Dictate again.', 'warn', 12000);
+        U.toast(window.UnwipNative ? 'Dictate needs the microphone. Allow it in Settings › Apps › Unwip, then tap Dictate again.' : ios ? 'Dictate needs the microphone. Allow it for this site in Settings › Apps › Safari › Microphone (or tap Allow when asked), then tap Dictate again.' : 'Dictate needs the microphone. Allow it for this site in the browser’s settings, then click Dictate again.', 'warn', 12000);
       } else if (k === 'audio-capture') { D.live = false; stop(); U.toast('No microphone was found.', 'warn'); }
       else if (k === 'network') { D.fails++; }
     };
@@ -138,6 +138,7 @@ window.UnwipDictate = (function () {
     if (D.on) return;
     if (!S.docId) { U.toast('Open a chapter first, then switch on Dictate.'); return; }
     D.on = true; D.since = Date.now(); clearMarks();
+    if (window.UnwipSound) window.UnwipSound.hold('dictate', true);
     clearInterval(D.timer); D.timer = setInterval(render, 1000);
     // the device's dictation types where the cursor is, so the page keeps it
     try { if (document.activeElement !== editor) editor.focus({ preventScroll: true }); } catch {}

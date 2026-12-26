@@ -387,6 +387,15 @@ window.UnwipMobile = (function () {
     S.phoneReturn = null;   // picked from the list yourself: ‹ goes back to the list
     if (f.node.type === 'doc') { if (S.view !== 'write') U.setView('write'); setTimeout(showPage, 60); }
   }, true);   // before the row's own click: opening a map redraws the list, and the tapped row was gone by the time this ran
+  // an Open button in a list or a message ("1 document was changed on … › Show me › Open"): the chapter list was still
+  // in front, so nothing seemed to happen (owner's iPhone, 26 Dec). The page comes up once the document has opened.
+  let openAsked = 0;
+  document.addEventListener('click', e => {
+    if (!phone.matches || !document.documentElement.classList.contains('m-view-binder')) return;
+    const b = e.target.closest('.sy-list .sy-row[data-id] button, .toast .toast-btn');
+    if (b && /^Open( it)?$/.test(b.textContent.trim())) openAsked = Date.now();
+  }, true);
+  U.on('doc', () => { if (openAsked && Date.now() - openAsked < 8000) { S.phoneReturn = null; showPage(); } openAsked = 0; });
   // Detail level: Outline, Corkboard, Moodboard and Timeline open as a screen of their own
   const VIEW_NAMES = { outline: 'Outline' };
   // Corkboard, Moodboard and Timeline (plus sprints, goals and split view) stay on the iPad and computer

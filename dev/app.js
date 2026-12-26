@@ -1942,7 +1942,7 @@
     const m = String(e && [e.name, e.code, e.message].filter(x => x != null && x !== '').join(' ') || e);
     const why = /ENOSPC|no space|quota|QuotaExceeded|\b22\b/i.test(m) ? (api.web ? 'This device is out of room for Unwip’s storage, so it can’t save. Free up some space (delete photos, videos or apps you don’t need, or old snapshots), then it saves by itself. Your words are kept on screen until then.' : 'Your disk is full, so Unwip can’t save. Free up some space (empty the Recycle Bin, or delete big downloads) and it will save by itself.')
       : /EACCES|EPERM|not permitted|denied/i.test(m) ? 'Unwip isn’t allowed to save in this book’s folder. If it’s in OneDrive, Dropbox or a network folder, check that it’s available and not read-only.'
-      : /EBUSY|locked|in use/i.test(m) ? 'The book’s file is in use by another program (often a sync app or antivirus). Unwip will keep trying.'
+      : /EBUSY|ENOENT|locked|in use/i.test(m) ? 'The book’s file is in use by another program (often a sync app or antivirus). Unwip will keep trying.'
       : 'Unwip couldn’t save just now (' + esc(m.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').slice(0, 120)) + ').';
     if (!bar) { bar = document.createElement('div'); bar.id = 'save-trouble'; document.body.appendChild(bar); }
     bar.innerHTML = `<b>Not saved yet.</b> ${why} Your words are still here; don’t close Unwip until this goes away. <button class="btn small" id="st-retry">Try again now</button>`;
@@ -4362,6 +4362,7 @@
   // ---- breaks: between rounds, or a timer on its own
   function sprintChime() {
     try {
+      if (window.UnwipSound) window.UnwipSound.soft();
       const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ac = new A(), t = ac.currentTime;
       [[660, 0], [880, 0.22], [990, 0.44]].forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.25, t + d + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.9); o.connect(g); g.connect(ac.destination); o.start(t + d); o.stop(t + d + 1); });
       setTimeout(() => ac.close().catch(() => {}), 2000);

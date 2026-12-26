@@ -104,18 +104,19 @@ window.UnwipRead = (function () {
     try { window.folio.voiceWarm && window.folio.voiceWarm().catch(() => {}); } catch {}
     for (let j = 0; j < 2 && idx + j < sents.length; j++) soundFor(idx + j);
   }
+  const heard = on => { if (window.UnwipSound) window.UnwipSound.hold('read', on); };   // heard even on silent (look.js)
   function start(from) {
     if (!S.docId) { U.toast('Open a chapter first.'); return; }
     if (!natural() && (!synth() || !window.SpeechSynthesisUtterance)) { U.toast('This device doesn’t have a reading voice.', 'warn'); return; }
     sents = collect();
     if (!sents.length) { U.toast('Nothing to read in this chapter yet.'); return; }
     idx = from != null ? from : startIndex();
-    made.clear(); playing = true; halt(); showBar(); speak();
+    made.clear(); playing = true; heard(true); halt(); showBar(); speak();
   }
-  function pause() { playing = false; token++; halt(); waitNote(false); render(); }
-  function resume() { if (!sents.length) return start(); playing = true; halt(); speak(); }
+  function pause() { playing = false; heard(false); token++; halt(); waitNote(false); render(); }
+  function resume() { if (!sents.length) return start(); playing = true; heard(true); halt(); speak(); }
   function stop() {
-    playing = false; token++; halt(); made.clear();
+    playing = false; heard(false); token++; halt(); made.clear();
     try { CSS.highlights.delete('unwip-read'); } catch {}
     if (bar) { bar.remove(); bar = null; }
     sents = [];

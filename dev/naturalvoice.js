@@ -84,6 +84,7 @@ window.UnwipVoice = (function () {
         sampleCtx = sampleCtx || new (window.AudioContext || window.webkitAudioContext)(); if (sampleCtx.state === 'suspended') await sampleCtx.resume().catch(() => {});
         if (sampleSrc) { try { sampleSrc.stop(); } catch {} }
         const buf = sampleCtx.createBuffer(1, a.audio.length, a.rate); buf.copyToChannel(a.audio instanceof Float32Array ? a.audio : new Float32Array(a.audio), 0);
+        if (window.UnwipSound) { window.UnwipSound.hold('sample', true); setTimeout(() => window.UnwipSound.hold('sample', false), buf.duration * 1000 + 300); }
         sampleSrc = sampleCtx.createBufferSource(); sampleSrc.buffer = buf; sampleSrc.connect(sampleCtx.destination); sampleSrc.start();
       } catch (e) { U.toast('Couldn’t play the sample: ' + esc(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')), 'warn'); }
       b.textContent = was; b.disabled = false;
